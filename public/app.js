@@ -217,8 +217,21 @@ function renderFolders(data){
      await openTask(parent);
    },'Unggah'));
  }
+ function remove(item){
+   const parent=currentFolder;
+   const message=item.kind==='folder'?'Isi folder dan subfolder juga akan dihapus dari workspace. File sumber tetap tersimpan.':
+     'Tautan ini akan dihapus dari workspace. File sumber tetap tersimpan.';
+   showModal('Hapus '+item.name,message,submitForm(h('form'),async()=>{
+     await api('folder-remove',{id:item.id},true);
+     notify('Item dihapus dari workspace.');
+     await openTask(parent);
+   },'Hapus'));
+ }
+ function fileActions(item,card){
+   return item.removable?div('workspace-item',card,btn('Hapus',()=>remove(item),'small ghost',{'aria-label':'Hapus '+item.name})):card;
+ }
  const cards=items.filter(i=>i.parent===currentFolder).map(i=>{
-   if(i.kind==='folder')return btn('▱  '+i.name,()=>open(i.id),'folder-card');
+   if(i.kind==='folder')return fileActions(i,btn('▱  '+i.name,()=>open(i.id),'folder-card'));
    let url;
    try{url=new URL(i.url);}catch{return p(i.name);}
    if(url.protocol!=='https:')return p(i.name);
@@ -227,10 +240,17 @@ function renderFolders(data){
      url.hostname==='docs.google.com'&&url.pathname.startsWith('/presentation/')?'Google Slides':
      url.hostname==='drive.google.com'&&url.pathname.includes('/folders/')?'Folder Google Drive':'Tautan';
    const label=div('grow',h('strong',{},i.name),p(type,'muted'));
-   if(type==='Google Sheets')return btn(label,()=>showSource(i),'folder-card');
-   return h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},label,' ↗');
+   if(type==='Google Sheets')return fileActions(i,btn(label,()=>showSource(i),'folder-card'));
+   return fileActions(i,h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},label,' ↗'));
  });
- return [heading(title,'Sheet dan file pekerjaan',btn('+ Dokumen Google',()=>add('Tautkan Docs, Sheets, atau Slides','https://docs.google.com/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('Unggah file',upload),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
+ return [heading(title,'Sheet dan file pekerjaan',folder?.removable&&folder.parent==='root'?btn('Hapus folder',()=>{
+   showModal('Hapus '+folder.name,'Menu, folder, dan seluruh isinya akan dihapus dari workspace. File sumber tetap tersimpan.',submitForm(h('form'),async()=>{
+     await api('folder-remove',{id:folder.id},true);
+     notify('Folder dihapus dari workspace.');
+     await navigate('dashboard');
+     folderItems=(await api('folders')).items||[];paintMenu();
+   },'Hapus'));
+ },'small ghost'):null,btn('+ Dokumen Google',()=>add('Tautkan Docs, Sheets, atau Slides','https://docs.google.com/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('Unggah file',upload),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')))):null,
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
