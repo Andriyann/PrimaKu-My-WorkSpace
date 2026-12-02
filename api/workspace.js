@@ -1,3 +1,4 @@
+import {parseFilters,matchesFilters} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote} from '../lib/keep.js';
 import {previewLinked} from '../lib/linked-sheet.js';
@@ -50,7 +51,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(!item)throw fail('Sumber tidak ditemukan',404);
   const page=Number(req.query.page||1);
   if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
-  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined));
+  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters));
  }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
@@ -71,8 +72,9 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   }
   const q=norm(clean(req.query.q,150)),status=norm(clean(req.query.status,100));
   const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),size=40;
+  const filters=parseFilters(req.query.filters,31);
   const found=rows.map((cells,index)=>({cells,row:index+2})).filter(({cells})=>
-   norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status));
+   norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status)&&matchesFilters(cells,filters));
   const columns=Array.from({length:31},(_,i)=>header[i]||col(i));
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
   return respond(res,200,{columns,statuses,total:found.length,page,size,

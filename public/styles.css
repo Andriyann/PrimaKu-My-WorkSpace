@@ -11,3 +11,5 @@
 .clinic-grid .clinic-check{font-size:1rem;color:var(--muted)}
 .clinic-grid .clinic-check.checked{color:#187653}
 .source-grid .table th:first-child,.source-grid .table td:first-child{min-width:60px}
+.table th .column-filter{color:inherit;font:inherit;background:transparent;border-color:transparent;padding:4px 6px;white-space:nowrap}
+.table th .column-filter:hover,.table th .column-filter.filtered{border-color:#a9c9c1;color:#145a4d;background:#e4f1ed}
