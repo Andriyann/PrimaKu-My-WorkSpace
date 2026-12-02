@@ -36,7 +36,7 @@ function openTask(id){
 }
 function activeMenu(){
  if(acquisitionPages.some(([id])=>id===view))return 'acquisition';
- if(view!=='folders')return view;
+ if(!['folders','linked-sheet'].includes(view))return view;
  let id=currentFolder;
  let parent=folderItems.find(i=>i.id===id)?.parent;
  while(parent&&parent!=='root'){
@@ -99,23 +99,38 @@ function shell(){app.replaceChildren(div('shell',h('aside',{class:'sidebar'},div
 async function logout(){try{await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
 async function guestLink(){try{const r=await api('guest-link',{},true);let inp=input('guest','',r.url);inp.readOnly=true;inp.classList.add('copyfield');showModal('Bagikan guest mode','Link read-only berlaku maksimal 2 jam dan hanya menampilkan ringkasan anonim.',div('',inp,div('form-footer',btn('Salin link',async()=>{try{await navigator.clipboard.writeText(r.url);notify('Link guest disalin.');}catch{inp.select();notify('Salin link yang dipilih secara manual.');}},'primary'))));}catch(e){notify(e.message,true);}}
 function login(message=''){app.replaceChildren(div('login',div('login-card',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PERSONAL ACQUISITION SYSTEM'),h('h1',{},'MY WORKSPACE'),p('Satu tempat untuk pekerjaan harian, data klinik, PKS, dan Google Calendar.','muted')),message?div('notice error',message):null,h('a',{class:'btn primary',href:'/api/workspace?action=login'},'Masuk dengan Google'),div('rule',h('h3',{},'Akses terbatas'),p('Admin hanya untuk andrian.wicaksono@primaku.com. Tamu menggunakan link presentasi dari admin.','muted')))));}
-async function navigate(next){view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId)renderPresentation(s);}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview').catch(error=>({error})),api('calendar',{day:today()}).catch(error=>({error})),api('calendar-tasks').catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'clinics':data=await api('clinics',clinicState);break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':data=await api('calendar',{day:today()});break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
+async function navigate(next){view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId)renderPresentation(s);}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview').catch(error=>({error})),api('calendar',{day:today()}).catch(error=>({error})),api('calendar-tasks').catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid}=sourceView;data=await api('linked-sheet',{id:item.id,page,...(gid==null?{}:{gid})});break;}case'clinics':data=await api('clinics',clinicState);break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':data=await api('calendar',{day:today()});break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
 function metrics(s){return div('kpis',kpi('Database klinik',number(s.total),'Baris dengan nama faskes','DATA'),kpi('Sign PKS klinik',number(s.signed),`${pct(s.signed,s.target)} dari target ${s.target}`,'ACQUISITION'),kpi('PKS dikembalikan',number(s.pks.returned),`${pct(s.pks.returned,s.pks.total)} pengembalian internal`,'LEGAL'),kpi('PKS pending',number(s.pks.pending),'Menunggu pengembalian internal','FOLLOW-UP'));}
 function dashboardCharts(s){const prog=Object.entries(s.byProgress).sort((a,b)=>b[1]-a[1]);return div('cols',panel('Pipeline akuisisi','Status terkini (bukan funnel kumulatif)',bars(prog,Math.max(...prog.map(x=>x[1]),1))),panel('Target dan aktivasi','Status berdasarkan database personal',div('summary-box',p('Target tahunan'),h('strong',{},pct(s.signed,s.target)),h('small',{},`${number(s.signed)} / ${number(s.target)} Sign PKS`),bars([['Pencapaian target',s.signed]],s.target)),div('metric-line',p('Live BV/BL'),h('strong',{},number(s.liveBV))),div('metric-line',p('Live RME'),h('strong',{},number(s.liveRME))),div('metric-line',p('Tanda tangan internal terverifikasi'),h('strong',{},number(s.pks.verified))),div('metric-line',p('Butuh review PKS'),h('strong',{},number(s.pks.review)))));}
 let currentFolder='root';
-async function showSource(item,page){
- const holder=div('',loading());
- if(modal.open)modal.close();
- showModal(item.name,'Data langsung dari tab sumber',holder);
- try{
-   const d=await api('linked-sheet',{id:item.id,page});
-   const width=Math.max(0,...d.rows.map(r=>r.length));
-   const headers=Array.from({length:width},(_,i)=>'Kolom '+(i+1));
-   holder.replaceChildren(p(d.title),table(headers,d.rows),div('row',
-     btn('Sebelumnya',()=>showSource(item,page-1),'small',{disabled:page===1}),
-     btn('Muat ulang',()=>showSource(item,page),'small'),
-     btn('Berikutnya',()=>showSource(item,page+1),'small',{disabled:!d.more})));
- }catch(e){holder.replaceChildren(errorBox(e,()=>showSource(item,page)));}
+let sourceView;
+function showSource(item,page=1,gid){
+ sourceView={item,page,gid};
+ return navigate('linked-sheet');
+}
+function renderSource(data){
+ const {item,page}=sourceView;
+ const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
+ tabs.setAttribute('aria-label','Tab spreadsheet');
+ tabs.addEventListener('change',()=>showSource(item,1,tabs.value));
+ const grid=table(['Baris',...data.columns],data.rows.map(({row,cells})=>[
+   row,...data.columns.map((_,i)=>cells[i]??'')
+ ]));
+ grid.classList.add('clinic-grid','source-grid');
+ if(data.rows.length){
+   grid.tabIndex=0;
+   grid.setAttribute('aria-label','Data spreadsheet. Geser horizontal untuk melihat kolom lain.');
+ }
+ return [
+   btn('← Kembali ke folder',()=>navigate('folders'),'small'),
+   heading(item.name,data.title,link('Buka Google Sheets ↗',data.source,'btn')),
+   panel('Data spreadsheet','Nilai terbaru dari tab sumber',
+     div('toolbar',tabs,btn('Muat ulang',()=>showSource(item,page,data.gid),'small')),
+     grid,
+     div('pager',p('Halaman '+page,'muted'),div('row',
+       btn('Sebelumnya',()=>showSource(item,page-1,data.gid),'small',{disabled:page===1}),
+       btn('Berikutnya',()=>showSource(item,page+1,data.gid),'small',{disabled:!data.more}))))
+ ];
 }
 function renderFolders(data){
  const items=data.items||[];
@@ -162,9 +177,9 @@ function renderFolders(data){
      url.hostname==='docs.google.com'&&url.pathname.startsWith('/document/')?'Google Docs':
      url.hostname==='docs.google.com'&&url.pathname.startsWith('/presentation/')?'Google Slides':
      url.hostname==='drive.google.com'&&url.pathname.includes('/folders/')?'Folder Google Drive':'Tautan';
-   const card=h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},div('grow',h('strong',{},i.name+' ↗'),p(type,'muted')));
-   if(type!=='Google Sheets')return card;
-   return div('',card,btn('Lihat data',()=>showSource(i,1),'small'));
+   const label=div('grow',h('strong',{},i.name),p(type,'muted'));
+   if(type==='Google Sheets')return btn(label,()=>showSource(i),'folder-card');
+   return h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},label,' ↗');
  });
  return [heading(title,'Sheet dan file pekerjaan',btn('+ Dokumen Google',()=>add('Tautkan Docs, Sheets, atau Slides','https://docs.google.com/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('Unggah file',upload),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')))):null,

@@ -10,3 +10,4 @@
 .clinic-grid .table th:first-child,.clinic-grid .table td:first-child{position:sticky;left:0;z-index:1;min-width:185px;border-right:1px solid var(--line);background:var(--bg)}
 .clinic-grid .clinic-check{font-size:1rem;color:var(--muted)}
 .clinic-grid .clinic-check.checked{color:#187653}
+.source-grid .table th:first-child,.source-grid .table td:first-child{min-width:60px}
