@@ -77,7 +77,12 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
   return respond(res,200,{columns,statuses,total:found.length,page,size,
    source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
-   rows:found.slice((page-1)*size,page*size)
+   rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({
+    cells,row,
+    // Keep an older open dashboard readable while it reloads the current UI.
+    name:cells[0],address:cells[1],city:cells[2],area:cells[3],ae:cells[6],status:cells[7],
+    ambiguous:true
+   }))
   });
  }
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}
