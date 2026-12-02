@@ -32,3 +32,31 @@
 .daily-greeting-icon{font-size:24px}
 .daily-greeting p{margin:4px 0}
 .daily-greeting small{color:#405e77}
+
+:root[data-theme="dark"]{color-scheme:dark;color:#e7eef8;background:#101a29;--ink:#e7eef8;--muted:#aabbd0;--line:#33465d;--surface:#19283b;--bg:#101a29;--accent:#8abaff;--accent-soft:#243f61;--nav:#11243d;--shadow:0 8px 24px #0003}
+[data-theme="dark"] .sidebar{background:linear-gradient(165deg,#0d203e,#13333d)}
+[data-theme="dark"] .btn.primary,[data-theme="dark"] .brand-icon{background:#8abaff;color:#10213a}
+[data-theme="dark"] .folder-grid .folder-card,[data-theme="dark"] .login-card{background:var(--surface)}
+[data-theme="dark"] .login{background:radial-gradient(ellipse at 20% 15%,#1f3858,transparent 55%),var(--bg)}
+[data-theme="dark"] .input,[data-theme="dark"] select,[data-theme="dark"] textarea{border-color:var(--line)}
+[data-theme="dark"] .table tr:hover td{background:#253850}
+[data-theme="dark"] .badge{color:#d3e2f6;background:#34465c}
+[data-theme="dark"] .badge.good{color:#9ceccf;background:#204a43}
+[data-theme="dark"] .badge.warn,[data-theme="dark"] .notice{color:#ffe0a0;background:#47351d;border-color:#685032}
+[data-theme="dark"] .badge.bad,[data-theme="dark"] .notice.error{color:#ffc0ba;background:#4c2d36;border-color:#734650}
+[data-theme="dark"] .badge.info{color:#b7d4ff;background:#283f60}
+[data-theme="dark"] .daily-greeting{color:var(--ink);background:linear-gradient(110deg,#253b5b,#1d423f);border-color:#3d686d}
+[data-theme="dark"] .daily-greeting small{color:var(--muted)}
+[data-theme="dark"] .clinic-grid .clinic-check.checked{color:#81dfbc}
+[data-theme="dark"] .table th .column-filter:hover,[data-theme="dark"] .table th .column-filter.filtered{color:#a5efdb;background:#214841;border-color:#487470}
+.filter-choices{margin:8px 0}
+.filter-choices .muted{margin-top:4px;font-size:12px}
+.theme-toggle{min-width:34px}
+@media(prefers-reduced-motion:no-preference){
+ .btn,.nav-btn,.folder-card,.kpi,.input,select,textarea{transition:background-color .18s,color .18s,border-color .18s,box-shadow .18s,transform .18s}
+ .btn:active:not(:disabled){transform:scale(.97)}
+ .folder-card:hover,.kpi:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+ .content>.heading,.content>.panel,.content>.cols,.content>.folder-grid,.daily-greeting,.presentation-top{animation:workspace-enter .25s ease-out}
+ dialog[open]{animation:workspace-enter .2s ease-out}
+ @keyframes workspace-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+}

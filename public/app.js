@@ -115,6 +115,32 @@ async function encodeAvatar(file){
    return canvas.toDataURL('image/jpeg',.78);
  }finally{image.close();}
 }
+let preferredTheme;
+try{preferredTheme=localStorage.getItem('workspace-theme');}catch{}
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+const darkTheme=()=>preferredTheme?preferredTheme==='dark':systemTheme.matches;
+function applyTheme(){
+ const dark=darkTheme();
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ document.querySelectorAll('[data-theme-toggle]').forEach(control=>{
+   control.textContent=dark?'☀️':'🌙';
+   control.setAttribute('aria-label',dark?'Aktifkan tema terang':'Aktifkan tema gelap');
+   control.setAttribute('title',control.getAttribute('aria-label'));
+ });
+}
+function themeControl(){
+ const control=btn('',()=>{
+   preferredTheme=darkTheme()?'light':'dark';
+   try{localStorage.setItem('workspace-theme',preferredTheme);}catch{}
+   applyTheme();
+ },'small theme-toggle',{'data-theme-toggle':'true'});
+ control.textContent=darkTheme()?'☀️':'🌙';
+ control.setAttribute('aria-label',darkTheme()?'Aktifkan tema terang':'Aktifkan tema gelap');
+ control.title=control.getAttribute('aria-label');
+ return control;
+}
+applyTheme();
+systemTheme.addEventListener('change',applyTheme);
 function profileControl(){
  const name=profile.name||accountEmail.split('@')[0]||'Admin';
  return btn(div('account',
@@ -159,7 +185,7 @@ async function editProfile(){
  }catch(error){notify(error.message,true);}
  finally{delete control.dataset.loading;}
 }
-function shell(){app.replaceChildren(div('shell',h('aside',{class:'sidebar'},div('brand',div('brand-icon','MW'),h('strong',{},'MY WORKSPACE')),div('',div('nav-label','WORKSPACE'),h('nav',{class:'nav',id:'workspace-nav','aria-label':'Menu utama'})),div('side-bottom',h('span',{class:'badge'},'ADMIN • PRIVATE'),p('Asia/Jakarta · WIB','muted'))),h('main',{class:'main'},h('header',{class:'topbar'},div('crumb',p('Personal workspace','muted'),h('strong',{},taskMenu().find(x=>x[0]===activeMenu())?.[1]||(view==='calendar'?'Google Calendar':'Workspace'))),div('top-actions',btn('↻ Refresh',()=>navigate(view),'small'),btn('Mode meeting',()=>navigate('presentation'),'small'),btn('Guest link',guestLink,'small'),h('div',{id:'profile-control'},profileControl()),btn('Keluar',logout,'small ghost'))),h('section',{class:'content',id:'content'},loading()))));paintMenu();}
+function shell(){app.replaceChildren(div('shell',h('aside',{class:'sidebar'},div('brand',div('brand-icon','MW'),h('strong',{},'MY WORKSPACE')),div('',div('nav-label','WORKSPACE'),h('nav',{class:'nav',id:'workspace-nav','aria-label':'Menu utama'})),div('side-bottom',h('span',{class:'badge'},'ADMIN • PRIVATE'),p('Asia/Jakarta · WIB','muted'))),h('main',{class:'main'},h('header',{class:'topbar'},div('crumb',p('Personal workspace','muted'),h('strong',{},taskMenu().find(x=>x[0]===activeMenu())?.[1]||(view==='calendar'?'Google Calendar':'Workspace'))),div('top-actions',themeControl(),btn('↻ Refresh',()=>navigate(view),'small'),btn('Mode meeting',()=>navigate('presentation'),'small'),btn('Guest link',guestLink,'small'),h('div',{id:'profile-control'},profileControl()),btn('Keluar',logout,'small ghost'))),h('section',{class:'content',id:'content'},loading()))));paintMenu();}
 async function logout(){try{await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
 async function guestLink(){try{const r=await api('guest-link',{},true);let inp=input('guest','',r.url);inp.readOnly=true;inp.classList.add('copyfield');showModal('Bagikan guest mode','Link read-only berlaku maksimal 2 jam dan hanya menampilkan ringkasan anonim.',div('',inp,div('form-footer',btn('Salin link',async()=>{try{await navigator.clipboard.writeText(r.url);notify('Link guest disalin.');}catch{inp.select();notify('Salin link yang dipilih secara manual.');}},'primary'))));}catch(e){notify(e.message,true);}}
 function login(message=''){app.replaceChildren(div('login',div('login-card',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'MY SISTEM GUEH'),h('h1',{},'MY WORKSPACE'),p('Aplikasi ini dibuat karena saya ribet kalo pake sheet.','muted')),message?div('notice error',message):null,h('a',{class:'btn primary',href:'/api/workspace?action=login'},'Masuk dengan Google'),div('rule',h('h3',{},'Akses terbatas'),p('Tamu menggunakan link presentasi dari admin.','muted')))));}
@@ -203,7 +229,7 @@ const filterOperators=[
  ['contains','Berisi'],['equals','Sama dengan'],['not-equals','Tidak sama dengan'],
  ['blank','Kosong'],['not-blank','Tidak kosong']
 ];
-function filterColumns(columns,key,reload){
+function filterColumns(columns,key,reload,loadChoices){
  const filters=activeFilters(key);
  return columns.map((label,column)=>{
    const current=filters.find(filter=>filter.column===column);
@@ -213,8 +239,20 @@ function filterColumns(columns,key,reload){
      const value=input('value','Masukkan nilai',current?.value||'');
      value.maxLength=250;
      value.setAttribute('aria-label','Nilai filter');
+     const choices=select('sheet-choice',[{value:'',label:'Memuat pilihan…'}],'');
+     choices.disabled=true;
+     choices.setAttribute('aria-label','Pilih nilai dari sheet');
+     const choiceMessage=p('','muted');
+     const picker=div('filter-choices',field('Nilai dari sheet',choices),choiceMessage);
+     choices.addEventListener('change',()=>{
+       if(!choices.value)return;
+       value.value=choices.value;
+       operator.value='equals';
+       update();
+     });
      function update(){
        const takesValue=!['blank','not-blank'].includes(operator.value);
+       picker.hidden=!takesValue;
        value.hidden=!takesValue;
        value.disabled=!takesValue;
        value.required=takesValue;
@@ -225,11 +263,17 @@ function filterColumns(columns,key,reload){
        tableFilters.set(key,filter?[...remaining,filter]:remaining);
        reload();
      };
-     const form=h('form',{},field('Kondisi',operator),value,current?btn('Hapus filter kolom',()=>{
+     const form=h('form',{},field('Kondisi',operator),picker,value,current?btn('Hapus filter kolom',()=>{
        modal.close();replace(null);
      },'small'):null);
      showModal('Filter '+label,'Filter aktif digabungkan untuk mempersempit hasil.',
        submitForm(form,values=>replace({column,operator:values.operator,value:values.value||''}),'Terapkan'));
+     void loadChoices(column).then(({options=[],more})=>{
+       choices.replaceChildren(h('option',{value:''},options.length?'Pilih nilai…':'Tidak ada nilai'),...options.map(option=>h('option',{value:option},option)));
+       choices.disabled=!options.length;
+       if(more)choiceMessage.textContent='250 pilihan ditampilkan. Nilai lain bisa diketik.';
+     }).catch(()=>{choices.replaceChildren(h('option',{value:''},'Pilihan gagal dimuat. Ketik nilainya di bawah.'));});
+
    },'column-filter'+(current?' filtered':''),{'aria-label':'Filter '+label,'aria-pressed':Boolean(current)});
  });
 }
@@ -258,7 +302,7 @@ function renderSource(data){
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
  tabs.setAttribute('aria-label','Tab spreadsheet');
  tabs.addEventListener('change',()=>showSource(item,1,tabs.value));
- const grid=table(['Baris',...filterColumns(data.columns,key,refilter)],data.rows.map(({row,cells})=>[
+ const grid=table(['Baris',...filterColumns(data.columns,key,refilter,column=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column}))],data.rows.map(({row,cells})=>[
    row,...data.columns.map((_,i)=>cells[i]??'')
  ]));
  grid.classList.add('clinic-grid','source-grid');
@@ -458,7 +502,7 @@ function renderClinics(d){
  stat.addEventListener('change',filter);
  const checks=new Set([8,9,10,11,12,13,15,16,17]);
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
- const grid=table(filterColumns(d.columns,'clinics',refilter),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
+ const grid=table(filterColumns(d.columns,'clinics',refilter,column=>api('clinics',{choiceColumn:column})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=cells[i]??'';
    if(i===0&&d.source)return link(String(value),d.source+'&range=A'+row);
    if(i===7&&value)return badge(value);

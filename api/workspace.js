@@ -1,5 +1,5 @@
 import {workspaceProfile} from '../lib/profile.js';
-import {parseFilters,matchesFilters} from '../lib/table-filters.js';
+import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote} from '../lib/keep.js';
 import {previewLinked} from '../lib/linked-sheet.js';
@@ -55,7 +55,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(!item)throw fail('Sumber tidak ditemukan',404);
   const page=Number(req.query.page||1);
   if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
-  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters));
+  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters,req.query.choiceColumn));
  }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
@@ -75,6 +75,10 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='clinics'&&method==='GET'){
   const {team}=cfg();
+  if(req.query.choiceColumn!==undefined){
+   const column=col(parseFilterColumn(req.query.choiceColumn,31));
+   return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE')));
+  }
   const [header,...rows]=await values(team,tabs.clinic,'A1:AE','FORMATTED_VALUE');
   if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
    throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
