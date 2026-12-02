@@ -15,3 +15,16 @@
 .table th .column-filter:hover,.table th .column-filter.filtered{border-color:#a9c9c1;color:#145a4d;background:#e4f1ed}
 .workspace-item{display:grid;justify-items:start;align-content:start;gap:6px;min-width:0}
 .workspace-item .folder-card{width:100%}
+
+:root{--accent:#145bb0;--accent-soft:#e8f2ff;--nav:#17365d;--bg:#f3f7fc}
+.sidebar{background:linear-gradient(165deg,#142e55,#123e52)}
+.brand .brand-icon{background:#64dfc0;color:#123b60}
+.nav-label,.side-bottom .muted{color:#bbd7e9}
+.nav-btn{color:#e0ebf7}
+.nav-btn.active{box-shadow:inset 3px 0 #63dcb9}
+.login{background:radial-gradient(ellipse at 20% 15%,#dcecff,transparent 55%),var(--bg)}
+.profile-photo{object-fit:cover}
+.profile-section{margin:16px 0 8px}
+#profile-control .account{text-align:left}
+#profile-control .account{display:flex}
+@media(max-width:760px){#profile-control .account>div:last-child:not(.avatar){display:none}}

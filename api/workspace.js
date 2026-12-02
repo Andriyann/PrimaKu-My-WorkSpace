@@ -1,3 +1,4 @@
+import {workspaceProfile} from '../lib/profile.js';
 import {parseFilters,matchesFilters} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote} from '../lib/keep.js';
@@ -44,6 +45,9 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0)]);return respond(res,200,{ok:true});}
  if(action==='presentation'&&method==='GET'){if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);return respond(res,200,guestAggregate(await summary()));}
  requireAdmin(req);if(method==='POST')requireOrigin(req);
+ if(action==='profile'&&(method==='GET'||method==='POST')){
+  return respond(res,200,await workspaceProfile(session(req).email,method==='POST'?body(req):undefined));
+ }
  if(action==='calendar-tasks'&&method==='GET')return respond(res,200,await tasksForDay(today()));
  if(action==='linked-sheet'&&method==='GET'){
   const {items}=await workspaceFolders();
