@@ -86,19 +86,30 @@ function renderFolders(data){
  const folder=items.find(i=>i.id===currentFolder);
  const open=openTask;
  const title=taskMenu().find(([id])=>id===currentFolder)?.[1]||folder?.name||'Folder kerja';
- const create=kind=>{
-   const form=h('form',{},field('Nama',input('name')),kind==='link'?field('URL file',input('url','https://','','url')):null);
-   showModal(kind==='folder'?'Tambah folder':'Tautkan file',folder?.name||'Folder kerja',submitForm(form,async values=>{
-     await api('folder-add',{...values,parent:currentFolder,kind},true);
-     await navigate('folders');
+ const add=(title,placeholder='')=>{
+   const parent=currentFolder;
+   const name=input('name');
+   name.required=true;
+   name.maxLength=160;
+   const url=input('url',placeholder,'','url');
+   url.required=true;
+   const form=h('form',{},field('Nama',name),placeholder?field('URL',url):null);
+   showModal(title,folder?.name||'Folder kerja',submitForm(form,async values=>{
+     await api('folder-add',{...values,parent,kind:placeholder?'link':'folder'},true);
+     notify('Tersimpan.');
+     await openTask(parent);
    }));
  };
  const cards=items.filter(i=>i.parent===currentFolder).map(i=>{
    if(i.kind==='folder')return btn('▱  '+i.name,()=>open(i.id),'folder-card');
-   if(!/^https:\/\//i.test(i.url))return p(i.name);
-   return h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},i.name+' ↗');
+   let url;
+   try{url=new URL(i.url);}catch{return p(i.name);}
+   if(url.protocol!=='https:')return p(i.name);
+   const type=url.hostname==='docs.google.com'&&url.pathname.startsWith('/spreadsheets/')?'Google Sheets':
+     url.hostname==='drive.google.com'&&url.pathname.includes('/folders/')?'Folder Google Drive':'Tautan';
+   return h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},div('grow',h('strong',{},i.name+' ↗'),p(type,'muted')));
  });
- return [heading(title,'Sheet dan file pekerjaan',btn('+ Folder',()=>create('folder'),'primary'),btn('+ Tautkan file',()=>create('link'))),
+ return [heading(title,'Sheet dan file pekerjaan',btn('+ Tautan Google Sheets',()=>add('Tautkan Google Sheets','https://docs.google.com/spreadsheets/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')))):null,
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
@@ -113,7 +124,7 @@ function renderDashboard(d){
  return [heading('Dashboard kerja',dateText(day)+' · WIB',btn('+ Task baru',newTask,'primary')),
  div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),kpi('Task aktif',d.error||d.googleTasks.error?'—':number(due.length+(d.googleTasks.rows||[]).length),'Daily Task dan Google Tasks'),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin')),
  div('cols',panel('Agenda hari ini','Google Calendar · WIB',d.calendar.error?errorBox(d.calendar.error,retry):events.length?div('list',events.map(e=>div('list-item',h('strong',{},e.start.length===10?'Seharian':instant(e.start)<start?'Berlangsung':clock.format(instant(e.start))),p(e.title)))):div('empty','Belum ada agenda hari ini.'),btn('Buka kalender',()=>navigate('calendar'),'small')),
- panel('Task hari ini','Google Tasks dan Daily Task',d.googleTasks.error?div('notice','Google Tasks belum dapat dimuat. Periksa Google Tasks API dan izin baca Tasks.',btn('Coba lagi',retry,'small')):(d.googleTasks.rows||[]).map(t=>div('list-item',h('strong',{},t.title),p(t.list,'muted'))),d.error?errorBox(d.error,retry):due.length?div('list',due.map(t=>taskLine(t,false))):div('empty','Tidak ada Daily Task yang jatuh tempo.'))),
+ panel('Task hari ini','Google Tasks dan Daily Task',d.googleTasks.error?errorBox(d.googleTasks.error,retry):(d.googleTasks.rows||[]).map(t=>div('list-item',h('strong',{},t.title),p(t.list,'muted'))),d.error?errorBox(d.error,retry):due.length?div('list',due.map(t=>taskLine(t,false))):div('empty','Tidak ada Daily Task yang jatuh tempo.'))),
  ...(d.summary?[dashboardCharts(d.summary),metrics(d.summary)]:[])];
 }
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview'))),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),metrics(s),dashboardCharts(s),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
