@@ -8,12 +8,18 @@ import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/fol
 import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
-import {norm,teamOverview,keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,aggregate,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
+import {norm,teamOverview,keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
 const respond=(res,status,data)=>{res.status(status).json(data);};
 const redirect=(res,url)=>{res.statusCode=302;res.setHeader('Location',url);res.end();};
 const cleanError=e=>e.status&&e.status<500?e.message:(e.message||'Terjadi kendala').slice(0,220);
 const textLink=(v)=>typeof v==='string'&&/^https:\/\/(drive\.google\.com|docs\.google\.com|mail\.google\.com|calendar\.google\.com)\//.test(v)?v:'';
-async function summary(){const c=cfg();const [clinics,pks]=await batchValues(c.personal,[[tabs.clinic,'A1:AH'],[tabs.pks,'A1:K']]);return aggregate(clinics,pks);}
+async function readTeamOverview(){
+ const [clinics,dashboard]=await batchValues(cfg().team,[[tabs.clinic,'A1:AH'],[tabs.dashboard,'A7:20']]);
+ if(norm(clinics[0]?.[0])!=='nama faskes'||norm(clinics[0]?.[7])!=='progress akuisisi bv'){
+  throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
+ }
+ return teamOverview(clinics,today(),dashboard);
+}
 async function tabRows(tab,range){return values(cfg().personal,tab,range);}
 
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');const action=String(req.query?.action||'session');try{
@@ -43,7 +49,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session'},ttl),ttl));return respond(res,200,{ok:true});}
  if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0)]);return respond(res,200,{ok:true});}
- if(action==='presentation'&&method==='GET'){if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);return respond(res,200,guestAggregate(await summary()));}
+ if(action==='presentation'&&method==='GET'){
+  if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);
+  const {summary,weekly,sentTotal,signedTotal}=await readTeamOverview();
+  return respond(res,200,{...guestAggregate(summary),weekly,sentTotal,signedTotal});
+ }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  if(action==='profile'&&(method==='GET'||method==='POST')){
   return respond(res,200,await workspaceProfile(session(req).email,method==='POST'?body(req):undefined));
@@ -66,13 +76,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='folder-remove'&&method==='POST')return respond(res,200,await removeWorkspaceItem(body(req).id));
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
  if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
- if(action==='overview'&&method==='GET'){
-  const [clinics,dashboard]=await batchValues(cfg().team,[[tabs.clinic,'A1:AH'],[tabs.dashboard,'A7:20']]);
-  if(norm(clinics[0]?.[0])!=='nama faskes'||norm(clinics[0]?.[7])!=='progress akuisisi bv'){
-   throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
-  }
-  return respond(res,200,teamOverview(clinics,today(),dashboard));
- }
+ if(action==='overview'&&method==='GET')return respond(res,200,await readTeamOverview());
  if(action==='clinics'&&method==='GET'){
   const {team}=cfg();
   if(req.query.choiceColumn!==undefined){
