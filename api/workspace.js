@@ -1,4 +1,4 @@
-import {cfg,ADMIN_EMAIL,tabs,today,TZ} from '../lib/config.js';
+import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
 import {keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,aggregate,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
@@ -12,8 +12,28 @@ const taskStatuses=['Todo','In Progress','Done','Blocked'];
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');const action=String(req.query?.action||'session');try{
  const method=req.method;
  if(action==='session'&&method==='GET')return respond(res,200,session(req));
- if(action==='login'&&method==='GET'){const c=cfg();if(!c.client||c.session.length<32)throw fail('Konfigurasi OAuth belum lengkap',503);const state=random(),verifier=random();res.setHeader('Set-Cookie',cookie('mw_oauth',sign({kind:'oauth',state,verifier},600),600));const q=new URLSearchParams({client_id:c.client,redirect_uri:c.url+'/api/auth/callback',response_type:'code',scope:'openid email profile',state,code_challenge:challenge(verifier),code_challenge_method:'S256',login_hint:ADMIN_EMAIL,prompt:'select_account'});return redirect(res,'https://accounts.google.com/o/oauth2/v2/auth?'+q);}
- if(action==='callback'&&method==='GET'){const c=cfg();const ctx=verify(cookies(req).mw_oauth,'oauth');if(!ctx||ctx.state!==req.query.state||typeof req.query.code!=='string')return redirect(res,'/?auth=denied');const t=await exchange({grant_type:'authorization_code',code:req.query.code,redirect_uri:c.url+'/api/auth/callback',code_verifier:ctx.verifier});const u=await identity(t.access_token);if(u.email?.toLowerCase()!==ADMIN_EMAIL||u.email_verified!==true){res.setHeader('Set-Cookie',cookie('mw_oauth','',0));return redirect(res,'/?auth=denied');}res.setHeader('Set-Cookie',[cookie('mw_admin',sign({kind:'admin',email:ADMIN_EMAIL},28800),28800),cookie('mw_oauth','',0),cookie('mw_guest','',0)]);return redirect(res,'/');}
+ if(action==='login'&&method==='GET'){
+  const c=cfg();
+  if(!c.client||!c.secret||c.session.length<32)throw fail('Konfigurasi OAuth belum lengkap',503);
+  const state=random(),verifier=random();
+  res.setHeader('Set-Cookie',cookie('mw_oauth',sign({kind:'oauth',state,verifier},600),600));
+  const q=new URLSearchParams({client_id:c.client,redirect_uri:c.url+'/api/auth/callback',response_type:'code',scope:'openid email profile',state,code_challenge:challenge(verifier),code_challenge_method:'S256',prompt:'select_account'});
+  return redirect(res,'https://accounts.google.com/o/oauth2/v2/auth?'+q);
+ }
+ if(action==='callback'&&method==='GET'){
+  const c=cfg();
+  const ctx=verify(cookies(req).mw_oauth,'oauth');
+  if(!ctx||ctx.state!==req.query.state||typeof req.query.code!=='string')return redirect(res,'/?auth=denied');
+  const t=await exchange({grant_type:'authorization_code',code:req.query.code,redirect_uri:c.url+'/api/auth/callback',code_verifier:ctx.verifier});
+  const u=await identity(t.access_token);
+  if(u.email_verified!==true||!isAdminEmail(u.email)){
+   res.setHeader('Set-Cookie',cookie('mw_oauth','',0));
+   return redirect(res,'/?auth=denied');
+  }
+  const email=u.email.toLowerCase();
+  res.setHeader('Set-Cookie',[cookie('mw_admin',sign({kind:'admin',email},28800),28800),cookie('mw_oauth','',0),cookie('mw_guest','',0)]);
+  return redirect(res,'/');
+ }
  if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session'},ttl),ttl));return respond(res,200,{ok:true});}
  if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0)]);return respond(res,200,{ok:true});}
  if(action==='presentation'&&method==='GET'){if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);return respond(res,200,guestAggregate(await summary()));}

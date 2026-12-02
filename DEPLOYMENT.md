@@ -6,7 +6,7 @@
 
 1. Login ke https://console.cloud.google.com/ dengan akun `andrian.wicaksono@primaku.com`. Buat project baru (contoh `my-workspace-primaku`) bila diperbolehkan admin Google Workspace.
 2. APIs & Services → Library: aktifkan **Google Sheets API** dan **Google Calendar API**. Gmail/Drive automation menggunakan Apps Script, bukan token Vercel.
-3. Google Auth Platform / OAuth consent screen: isi aplikasi dan audience. Jika organisasi mengizinkan, pilih **Internal** untuk project Google Workspace PrimaKu. Jika External, ikuti kebijakan consent dan verifikasi; token dengan scope Sheets/Calendar pada External Testing dapat kedaluwarsa dalam 7 hari. Jangan mengandalkan mode testing untuk operasi jangka panjang.
+3. Di Google Auth Platform, isi konfigurasi aplikasi dan pilih audience **External** jika admin mencakup akun Gmail pribadi. Gunakan **Internal** jika semua admin berada dalam organisasi Google Workspace yang sama. Jika External masih berstatus Testing, masukkan akun admin ke daftar Test users. Refresh token dengan scope Sheets dan Calendar pada External Testing dapat kedaluwarsa dalam 7 hari.
 4. Buat OAuth Client ID tipe **Web application**. Tambahkan Authorized redirect URIs persis:
    - `http://localhost:53682/callback` (mendapatkan refresh token lokal)
    - `http://localhost:3000/api/auth/callback` (pengujian lokal)
@@ -28,7 +28,7 @@ Edit `.env.local`:
 
 ```
 APP_URL=http://localhost:3000
-ADMIN_EMAIL=andrian.wicaksono@primaku.com
+ADDITIONAL_ADMIN_EMAILS=
 GOOGLE_CLIENT_ID=...client id...
 GOOGLE_CLIENT_SECRET=...secret...
 GOOGLE_REFRESH_TOKEN=
@@ -39,7 +39,7 @@ PKS_ARCHIVE_FOLDER_ID=1q4CUwnd0nIvj9xljSewMAaPLsbTLBfri
 GOOGLE_CALENDAR_ID=primary
 ```
 
-Email admin dikunci juga pada source server; mengubah `ADMIN_EMAIL` environment tidak memberi akun lain akses. Ubah kode hanya bila memang hendak mengganti owner secara resmi.
+Akun `andrian.wicaksono@primaku.com` adalah admin utama dan pemilik refresh token untuk Sheets dan Calendar. Untuk memberikan akses admin ke akun Google lain, isi `ADDITIONAL_ADMIN_EMAILS` dengan alamat email yang dipisahkan koma. Admin tambahan menggunakan akses data yang sama di aplikasi.
 
 ```bash
 npm run authorize
@@ -69,13 +69,14 @@ Buka http://localhost:3000 dan login. Jika sekadar ingin melihat tampilan tanpa 
 | GOOGLE_CLIENT_SECRET | OAuth client secret |
 | GOOGLE_REFRESH_TOKEN | refresh token dari B |
 | SESSION_SECRET | random secret ≥32 karakter, gunakan nilai unik production |
+| ADDITIONAL_ADMIN_EMAILS | Alamat Google admin tambahan, dipisahkan koma |
 | PERSONAL_SHEET_ID | ID workspace personal |
 | TEAM_SHEET_ID | ID spreadsheet tim |
 | PKS_ARCHIVE_FOLDER_ID | ID folder PDF |
 | GOOGLE_CALENDAR_ID | `primary` atau ID kalender admin yang diizinkan |
 
 5. Deploy. Setelah domain production diketahui, pastikan URI `https://<domain-production>/api/auth/callback` sudah ditambahkan di Google OAuth client dan `APP_URL` sama persis. Redeploy setelah perubahan env.
-6. Buka domain production: login admin, cek dashboard, menu Calendar, lalu buka Google Sheets personal untuk memastikan angka sumber cocok. Uji login akun Google berbeda (harus ditolak). Buat guest link dan tes di incognito; harus hanya menampilkan ringkasan. Jangan bagikan admin cookie/refresh token.
+6. Buka domain production dan uji login sebagai tiap admin yang terdaftar. Cek dashboard, menu Calendar, dan Google Sheets personal untuk memastikan angka sumber cocok. Uji bahwa akun Google di luar daftar ditolak. Buat guest link dan tes di incognito; harus hanya menampilkan ringkasan. Jangan bagikan admin cookie/refresh token.
 
 ## D. Install otomatisasi Google (sekali saja)
 

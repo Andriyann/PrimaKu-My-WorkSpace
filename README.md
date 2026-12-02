@@ -11,7 +11,7 @@ Website personal acquisition & PKS dashboard. Source code untuk deployment ke **
 - Rekap arsip PKS.
 - Agenda Google Calendar 7 hari; membuat event baru langsung pada kalender admin (tanpa mengirim undangan).
 - Catatan pribadi, Sync Log dan Sync Conflict.
-- Login Google OAuth: hanya **andrian.wicaksono@primaku.com** dengan email terverifikasi yang dapat menjadi admin.
+- Login Google OAuth untuk **andrian.wicaksono@primaku.com** dan akun tambahan yang dikonfigurasi lewat `ADDITIONAL_ADMIN_EMAILS`. Google harus memverifikasi email setiap admin.
 - Mode meeting dan guest read-only dengan link bertanda tangan, kedaluwarsa maksimal 2 jam. Guest hanya menerima KPI agregat dan kategori yang diizinkan; tanpa nama/alamat klinik, task, jadwal, link dokumen, atau catatan.
 - Apps Script: Gmail backfill, arsip PDF, sinkronisasi field klinik dua arah dengan baseline dan log konflik, Rekap PKS append-only, dan pembaruan snapshot dashboard tim.
 
