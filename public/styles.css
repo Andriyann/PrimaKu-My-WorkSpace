@@ -28,3 +28,7 @@
 #profile-control .account{text-align:left}
 #profile-control .account{display:flex}
 @media(max-width:760px){#profile-control .account>div:last-child:not(.avatar){display:none}}
+.daily-greeting{display:flex;align-items:flex-start;gap:14px;padding:18px 22px;border:1px solid #c6e4e1;border-radius:14px;background:linear-gradient(110deg,#e8f3ff,#ebf9f2);color:#17365d}
+.daily-greeting-icon{font-size:24px}
+.daily-greeting p{margin:4px 0}
+.daily-greeting small{color:#405e77}
