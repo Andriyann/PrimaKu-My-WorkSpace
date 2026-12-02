@@ -6,7 +6,7 @@ import {workspaceFolders} from '../lib/folders.js';
 import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
-import {keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,aggregate,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
+import {norm,teamOverview,keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,aggregate,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
 const respond=(res,status,data)=>{res.status(status).json(data);};
 const redirect=(res,url)=>{res.statusCode=302;res.setHeader('Location',url);res.end();};
 const cleanError=e=>e.status&&e.status<500?e.message:(e.message||'Terjadi kendala').slice(0,220);
@@ -56,7 +56,13 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
  if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
- if(action==='overview'&&method==='GET'){const c=cfg();const [cl,pks,logs]=await batchValues(c.personal,[[tabs.clinic,'A1:AH'],[tabs.pks,'A1:K'],[tabs.log,'A1:D']]);const day=today();const monday=new Date(day+'T00:00:00Z');monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);const start=monday.toISOString().slice(0,10);const sentThisWeek=cl.slice(1).filter(r=>r[0]&&displayDate(r[20])>=start&&displayDate(r[20])<=day).length;return respond(res,200,{sentThisWeek,summary:aggregate(cl,pks),logs:logs.slice(1).filter(r=>r[0]).slice(-8).reverse(),links:{personal:`https://docs.google.com/spreadsheets/d/${c.personal}/edit`,team:`https://docs.google.com/spreadsheets/d/${c.team}/edit`,folder:`https://drive.google.com/drive/folders/${c.folder}`}});}
+ if(action==='overview'&&method==='GET'){
+  const clinics=await values(cfg().team,tabs.clinic,'A1:AH');
+  if(norm(clinics[0]?.[0])!=='nama faskes'||norm(clinics[0]?.[7])!=='progress akuisisi bv'){
+   throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
+  }
+  return respond(res,200,teamOverview(clinics,today()));
+ }
  if(action==='clinics'&&method==='GET'){const rows=await tabRows(tabs.clinic,'A1:AH');const q=clean(req.query.q,150).toLowerCase(),status=clean(req.query.status,100);const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),counts={};for(const r of rows.slice(1)){if(r[0]){const k=keyOf(r);counts[k]=(counts[k]||0)+1;}}const found=rows.slice(1).filter(r=>r[0]&&(!q||[r[0],r[2],r[3],r[6]].join(' ').toLowerCase().includes(q))&&(!status||r[7]===status));return respond(res,200,{total:found.length,page,size:40,fields,rows:found.slice((page-1)*40,page*40).map(r=>({key:keyOf(r),ambiguous:counts[keyOf(r)]!==1,name:r[0],address:r[1]||'',city:r[2]||'',area:r[3]||'',ae:r[6]||'',status:r[7]||'',values:Object.fromEntries(Object.keys(fields).map(i=>[i,r[i]??'']))}))});}
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}
  if(action==='pks'&&method==='GET'){const rows=await tabRows(tabs.pks,'A1:K');return respond(res,200,{rows:rows.slice(1).map((r,i)=>({row:i+2,name:r[0]||'',submitted:displayDate(r[1])||r[1]||'',returned:displayDate(r[2])||r[2]||'',status:r[3]||'',age:r[4]??'',pdf:textLink(r[5]),submission:textLink(r[6]),reply:textLink(r[7]),verification:r[8]||'',note:r[9]||'',filename:r[10]||''})).filter(r=>r.name)});}

@@ -196,6 +196,17 @@ async function refreshTodayTasks(){
 }
 setInterval(refreshTodayTasks,60000);
 document.addEventListener('visibilitychange',refreshTodayTasks);
+function teamAcquisition(d,retry){
+ if(d.error)return panel('Pipeline akuisisi tim','Spreadsheet tim · Data Akuisisi Klinik',errorBox(d.error,retry));
+ const {summary}=d;
+ const pipeline=Object.entries(summary.byProgress).sort((a,b)=>b[1]-a[1]);
+ return div('cols',panel('Pipeline akuisisi tim','Jumlah klinik per status di Data Akuisisi Klinik',
+   pipeline.length?bars(pipeline,pipeline[0][1]):div('empty','Belum ada klinik pada spreadsheet tim.')),
+   panel('Ringkasan akuisisi','Spreadsheet tim',[
+     ['Total klinik',summary.total],['Follow-up',summary.byProgress['Follow-up']||0],
+     ['Sent PKS total',d.sentTotal],['Live BV/BL',summary.liveBV],['Live RME',summary.liveRME]
+   ].map(([label,value])=>div('metric-line',p(label),h('strong',{},number(value))))));
+}
 function renderDashboard(d){
  const day=today(),start=Date.parse(day+'T00:00:00+07:00'),end=start+86400000;
  const instant=value=>Date.parse(value?.length===10?value+'T00:00:00+07:00':value);
@@ -203,10 +214,10 @@ function renderDashboard(d){
  const clock=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
  const retry=()=>navigate('dashboard');
  return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
- div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),div('today-task-count',todayTaskCount(d.googleTasks)),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin')),
+ div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),div('today-task-count',todayTaskCount(d.googleTasks)),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin'),kpi('Sign PKS total',d.error?'—':number(d.summary.signed),'Status Sign PKS di sheet tim')),
+ teamAcquisition(d,retry),
  div('cols',panel('Agenda hari ini','Google Calendar · WIB',d.calendar.error?errorBox(d.calendar.error,retry):events.length?div('list',events.map(e=>div('list-item',h('strong',{},e.start.length===10?'Seharian':instant(e.start)<start?'Berlangsung':clock.format(instant(e.start))),p(e.title)))):div('empty','Belum ada agenda hari ini.'),btn('Buka kalender',()=>navigate('calendar'),'small')),
- panel('Task hari ini','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
- ...(d.summary?[dashboardCharts(d.summary),metrics(d.summary)]:[])];
+ panel('Task hari ini','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks))))];
 }
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview'))),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),metrics(s),dashboardCharts(s),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){const search=input('q','Cari nama, domisili, area atau AE',clinicState.q);const stat=select('status',[{label:'Semua progress',value:''},'Ditawarkan','Follow-up','Responded','Rejected','Rejected after demo','Agree to Demo','Demo','Sent PKS','Sign PKS','Live'],clinicState.status);const filter=()=>{clinicState={q:search.value,status:stat.value,page:1};navigate('clinics');};search.addEventListener('keydown',e=>{if(e.key==='Enter')filter();});stat.addEventListener('change',filter);return [heading('Data Akuisisi Klinik','Data operasional dari spreadsheet pribadi'),div('notice','Perubahan kolom yang diizinkan disimpan ke Google Sheets personal. Perubahan ke tim dilakukan oleh Apps Script; identitas ganda, formula, dan konflik tidak ditimpa otomatis.'),panel('Database klinik',`${number(d.total)} hasil · ${d.size} per halaman`,div('toolbar',div('search',search),stat,btn('Cari',filter,'primary')),table(['Nama faskes','Domisili / area','AE','Progress','Aksi'],d.rows.map(r=>[div('',h('strong',{},r.name),h('small',{class:'muted'},r.ambiguous?'Identitas perlu review':r.address)),`${r.city||'—'} / ${r.area||'—'}`,r.ae||'—',badge(r.status),btn('Edit',()=>editClinic(r,d.fields),'small',{disabled:r.ambiguous})])),div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),div('row',btn('←',()=>{clinicState.page--;navigate('clinics');},'small',{disabled:d.page<=1}),btn('→',()=>{clinicState.page++;navigate('clinics');},'small',{disabled:d.page*d.size>=d.total}))))];}
