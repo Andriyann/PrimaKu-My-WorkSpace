@@ -227,8 +227,36 @@ function renderFolders(data){
      await openTask(parent);
    },'Hapus'));
  }
+ function move(item){
+   const folderIndex=new Map(items.filter(i=>i.kind==='folder').map(i=>[i.id,i]));
+   const options=[];
+   for(const target of folderIndex.values()){
+     if(target.id===item.parent)continue;
+     const path=[];
+     let cursor=target;
+     while(cursor&&cursor.id!==item.id){
+       path.unshift(taskMenu().find(([id])=>id===cursor.id)?.[1]||cursor.name);
+       cursor=folderIndex.get(cursor.parent);
+     }
+     if(!cursor)options.push({value:target.id,label:path.join(' / ')});
+   }
+   if(!options.length){notify('Belum ada folder tujuan yang tersedia.',true);return;}
+   options.sort((a,b)=>a.label.localeCompare(b.label,'id'));
+   const parent=select('parent',[{value:'',label:'Pilih menu atau subfolder'},...options]);
+   parent.required=true;
+   parent.setAttribute('aria-label','Pilih menu atau subfolder tujuan');
+   showModal('Pindahkan '+item.name,item.kind==='folder'?'Folder beserta isinya akan muncul di tujuan yang dipilih.':'Item akan muncul di tujuan yang dipilih.',
+     submitForm(h('form',{},field('Tujuan',parent)),async values=>{
+       await api('folder-move',{id:item.id,parent:values.parent},true);
+       notify('Dipindahkan.');
+       await openTask(values.parent);
+     },'Pindahkan'));
+ }
  function fileActions(item,card){
-   return item.removable?div('workspace-item',card,btn('Hapus',()=>remove(item),'small ghost',{'aria-label':'Hapus '+item.name})):card;
+   if(!item.removable&&!item.movable)return card;
+   return div('workspace-item',card,div('row',
+     btn('Pindahkan',()=>move(item),'small',{'aria-label':'Pindahkan '+item.name}),
+     item.removable?btn('Hapus',()=>remove(item),'small ghost',{'aria-label':'Hapus '+item.name}):null));
  }
  const cards=items.filter(i=>i.parent===currentFolder).map(i=>{
    if(i.kind==='folder')return fileActions(i,btn('▱  '+i.name,()=>open(i.id),'folder-card'));
@@ -243,7 +271,7 @@ function renderFolders(data){
    if(type==='Google Sheets')return fileActions(i,btn(label,()=>showSource(i),'folder-card'));
    return fileActions(i,h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},label,' ↗'));
  });
- return [heading(title,'Sheet dan file pekerjaan',folder?.removable&&folder.parent==='root'?btn('Hapus folder',()=>{
+ return [heading(title,'Sheet dan file pekerjaan',folder?.removable&&folder.parent==='root'?btn('Pindahkan folder',()=>move(folder),'small'):null,folder?.removable&&folder.parent==='root'?btn('Hapus folder',()=>{
    showModal('Hapus '+folder.name,'Menu, folder, dan seluruh isinya akan dihapus dari workspace. File sumber tetap tersimpan.',submitForm(h('form'),async()=>{
      await api('folder-remove',{id:folder.id},true);
      notify('Folder dihapus dari workspace.');

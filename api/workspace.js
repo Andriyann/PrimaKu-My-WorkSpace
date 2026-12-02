@@ -3,7 +3,7 @@ import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote} from '../lib/keep.js';
 import {previewLinked} from '../lib/linked-sheet.js';
 import {tasksForDay} from '../lib/calendar-tasks.js';
-import {workspaceFolders,removeWorkspaceItem} from '../lib/folders.js';
+import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/folders.js';
 import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
@@ -55,6 +55,10 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
+ if(action==='folder-move'&&method==='POST'){
+  const {id,parent}=body(req);
+  return respond(res,200,await moveWorkspaceItem(id,parent));
+ }
  if(action==='folder-remove'&&method==='POST')return respond(res,200,await removeWorkspaceItem(body(req).id));
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
  if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
