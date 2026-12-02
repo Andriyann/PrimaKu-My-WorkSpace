@@ -47,7 +47,28 @@ function activeMenu(){
 }
 function taskMenu(){
  const custom=folderItems.filter(i=>i.parent==='root'&&i.kind==='folder'&&!['acquisition','support'].includes(i.id));
- return [...menu,...custom.map(i=>[i.id,i.name,'▱'])];
+ const entries=[...menu,...custom.map(i=>[i.id,i.name,'▱'])];
+ let order=[];
+ try{const saved=JSON.parse(localStorage.getItem('workspace-menu-order'));if(Array.isArray(saved))order=saved;}catch{}
+ const rank=id=>order.includes(id)?order.indexOf(id):Infinity;
+ return entries.sort((a,b)=>rank(a[0])-rank(b[0]));
+}
+function reorderMenu(){
+ const order=taskMenu();
+ const list=div('list');
+ function paint(){
+  list.replaceChildren(...order.map(([id,label],i)=>div('list-item',div('grow',label),
+    ...[-1,1].map(step=>btn(step<0?'↑':'↓',()=>{
+      [order[i],order[i+step]]=[order[i+step],order[i]];
+      paint();
+    },'small',{disabled:!order[i+step],'aria-label':(step<0?'Naikkan ':'Turunkan ')+label})))));
+ }
+ paint();
+ showModal('Urutkan menu','Urutan disimpan di browser ini.',submitForm(h('form',{},list),async()=>{
+   localStorage.setItem('workspace-menu-order',JSON.stringify(order.map(x=>x[0])));
+   paintMenu();
+ }));
+
 }
 function paintMenu(){
  const crumb=document.querySelector('.crumb strong');
@@ -60,6 +81,7 @@ function paintMenu(){
        onclick:()=>['dashboard','notes','sync'].includes(id)?navigate(id):openTask(id)},
        h('span',{class:'nav-icon','aria-hidden':'true'},icon),label);
    }),
+   btn('Urutkan menu',reorderMenu,'small'),
    h('button',{class:'nav-btn',onclick:addTaskMenu},h('span',{class:'nav-icon','aria-hidden':'true'},'+'),'Tambah menu task')
  );
 }
@@ -81,6 +103,20 @@ async function navigate(next){view=next;const seq=++requestId;if(next==='present
 function metrics(s){return div('kpis',kpi('Database klinik',number(s.total),'Baris dengan nama faskes','DATA'),kpi('Sign PKS klinik',number(s.signed),`${pct(s.signed,s.target)} dari target ${s.target}`,'ACQUISITION'),kpi('PKS dikembalikan',number(s.pks.returned),`${pct(s.pks.returned,s.pks.total)} pengembalian internal`,'LEGAL'),kpi('PKS pending',number(s.pks.pending),'Menunggu pengembalian internal','FOLLOW-UP'));}
 function dashboardCharts(s){const prog=Object.entries(s.byProgress).sort((a,b)=>b[1]-a[1]);return div('cols',panel('Pipeline akuisisi','Status terkini (bukan funnel kumulatif)',bars(prog,Math.max(...prog.map(x=>x[1]),1))),panel('Target dan aktivasi','Status berdasarkan database personal',div('summary-box',p('Target tahunan'),h('strong',{},pct(s.signed,s.target)),h('small',{},`${number(s.signed)} / ${number(s.target)} Sign PKS`),bars([['Pencapaian target',s.signed]],s.target)),div('metric-line',p('Live BV/BL'),h('strong',{},number(s.liveBV))),div('metric-line',p('Live RME'),h('strong',{},number(s.liveRME))),div('metric-line',p('Tanda tangan internal terverifikasi'),h('strong',{},number(s.pks.verified))),div('metric-line',p('Butuh review PKS'),h('strong',{},number(s.pks.review)))));}
 let currentFolder='root';
+async function showSource(item,page){
+ const holder=div('',loading());
+ if(modal.open)modal.close();
+ showModal(item.name,'Data langsung dari tab sumber',holder);
+ try{
+   const d=await api('linked-sheet',{id:item.id,page});
+   const width=Math.max(0,...d.rows.map(r=>r.length));
+   const headers=Array.from({length:width},(_,i)=>'Kolom '+(i+1));
+   holder.replaceChildren(p(d.title),table(headers,d.rows),div('row',
+     btn('Sebelumnya',()=>showSource(item,page-1),'small',{disabled:page===1}),
+     btn('Muat ulang',()=>showSource(item,page),'small'),
+     btn('Berikutnya',()=>showSource(item,page+1),'small',{disabled:!d.more})));
+ }catch(e){holder.replaceChildren(errorBox(e,()=>showSource(item,page)));}
+}
 function renderFolders(data){
  const items=data.items||[];
  const folder=items.find(i=>i.id===currentFolder);
@@ -107,7 +143,9 @@ function renderFolders(data){
    if(url.protocol!=='https:')return p(i.name);
    const type=url.hostname==='docs.google.com'&&url.pathname.startsWith('/spreadsheets/')?'Google Sheets':
      url.hostname==='drive.google.com'&&url.pathname.includes('/folders/')?'Folder Google Drive':'Tautan';
-   return h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},div('grow',h('strong',{},i.name+' ↗'),p(type,'muted')));
+   const card=h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},div('grow',h('strong',{},i.name+' ↗'),p(type,'muted')));
+   if(type!=='Google Sheets')return card;
+   return div('',card,btn('Lihat data',()=>showSource(i,1),'small'));
  });
  return [heading(title,'Sheet dan file pekerjaan',btn('+ Tautan Google Sheets',()=>add('Tautkan Google Sheets','https://docs.google.com/spreadsheets/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')))):null,

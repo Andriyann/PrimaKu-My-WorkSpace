@@ -1,3 +1,4 @@
+import {previewLinked} from '../lib/linked-sheet.js';
 import {tasksForDay} from '../lib/calendar-tasks.js';
 import {workspaceFolders} from '../lib/folders.js';
 import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
@@ -41,6 +42,14 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='presentation'&&method==='GET'){if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);return respond(res,200,guestAggregate(await summary()));}
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  if(action==='calendar-tasks'&&method==='GET')return respond(res,200,await tasksForDay(today()));
+ if(action==='linked-sheet'&&method==='GET'){
+  const {items}=await workspaceFolders();
+  const item=items.find(i=>i.id===req.query.id&&i.kind==='link');
+  if(!item)throw fail('Sumber tidak ditemukan',404);
+  const page=Number(req.query.page||1);
+  if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
+  return respond(res,200,await previewLinked(item.url,page));
+ }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
  if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
