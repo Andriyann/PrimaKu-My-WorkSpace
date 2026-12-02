@@ -57,11 +57,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
  if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
  if(action==='overview'&&method==='GET'){
-  const clinics=await values(cfg().team,tabs.clinic,'A1:AH');
+  const [clinics,dashboard]=await batchValues(cfg().team,[[tabs.clinic,'A1:AH'],[tabs.dashboard,'A7:20']]);
   if(norm(clinics[0]?.[0])!=='nama faskes'||norm(clinics[0]?.[7])!=='progress akuisisi bv'){
    throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
   }
-  return respond(res,200,teamOverview(clinics,today()));
+  return respond(res,200,teamOverview(clinics,today(),dashboard));
  }
  if(action==='clinics'&&method==='GET'){const rows=await tabRows(tabs.clinic,'A1:AH');const q=clean(req.query.q,150).toLowerCase(),status=clean(req.query.status,100);const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),counts={};for(const r of rows.slice(1)){if(r[0]){const k=keyOf(r);counts[k]=(counts[k]||0)+1;}}const found=rows.slice(1).filter(r=>r[0]&&(!q||[r[0],r[2],r[3],r[6]].join(' ').toLowerCase().includes(q))&&(!status||r[7]===status));return respond(res,200,{total:found.length,page,size:40,fields,rows:found.slice((page-1)*40,page*40).map(r=>({key:keyOf(r),ambiguous:counts[keyOf(r)]!==1,name:r[0],address:r[1]||'',city:r[2]||'',area:r[3]||'',ae:r[6]||'',status:r[7]||'',values:Object.fromEntries(Object.keys(fields).map(i=>[i,r[i]??'']))}))});}
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}

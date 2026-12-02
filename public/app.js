@@ -204,8 +204,8 @@ function teamAcquisition(d,retry){
    pipeline.length?bars(pipeline,pipeline[0][1]):div('empty','Belum ada klinik pada spreadsheet tim.')),
    panel('Ringkasan akuisisi','Spreadsheet tim',[
      ['Total klinik',summary.total],['Follow-up',summary.byProgress['Follow-up']||0],
-     ['Sent PKS total',d.sentTotal],['Live BV/BL',summary.liveBV],['Live RME',summary.liveRME]
-   ].map(([label,value])=>div('metric-line',p(label),h('strong',{},number(value))))));
+     ['Sent PKS total',d.sentTotal],['Sign PKS total',d.signedTotal],['Live BV/BL',summary.liveBV],['Live RME',summary.liveRME]
+   ].map(([label,value])=>div('metric-line',p(label),h('strong',{},value==null?'—':number(value))))));
 }
 function renderDashboard(d){
  const day=today(),start=Date.parse(day+'T00:00:00+07:00'),end=start+86400000;
@@ -213,8 +213,10 @@ function renderDashboard(d){
  const events=(d.calendar.rows||[]).filter(e=>instant(e.start)<end&&instant(e.end)>start);
  const clock=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
  const retry=()=>navigate('dashboard');
+ const weekly=d.weekly;
+ const period=weekly?dateText(weekly.start)+' – '+dateText(weekly.end):'Periode belum tersedia di sheet tim';
  return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
- div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),div('today-task-count',todayTaskCount(d.googleTasks)),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin'),kpi('Sign PKS total',d.error?'—':number(d.summary.signed),'Status Sign PKS di sheet tim')),
+ div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),div('today-task-count',todayTaskCount(d.googleTasks)),kpi('Sent PKS minggu ini',weekly?.sent==null?'—':number(weekly.sent),period),kpi('Sign PKS minggu ini',weekly?.signed==null?'—':number(weekly.signed),period)),
  teamAcquisition(d,retry),
  div('cols',panel('Agenda hari ini','Google Calendar · WIB',d.calendar.error?errorBox(d.calendar.error,retry):events.length?div('list',events.map(e=>div('list-item',h('strong',{},e.start.length===10?'Seharian':instant(e.start)<start?'Berlangsung':clock.format(instant(e.start))),p(e.title)))):div('empty','Belum ada agenda hari ini.'),btn('Buka kalender',()=>navigate('calendar'),'small')),
  panel('Task hari ini','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks))))];
