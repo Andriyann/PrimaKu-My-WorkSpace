@@ -222,8 +222,41 @@ function renderDashboard(d){
  panel('Task hari ini','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks))))];
 }
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview'))),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),metrics(s),dashboardCharts(s),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
-function renderClinics(d){const search=input('q','Cari nama, domisili, area atau AE',clinicState.q);const stat=select('status',[{label:'Semua progress',value:''},'Ditawarkan','Follow-up','Responded','Rejected','Rejected after demo','Agree to Demo','Demo','Sent PKS','Sign PKS','Live'],clinicState.status);const filter=()=>{clinicState={q:search.value,status:stat.value,page:1};navigate('clinics');};search.addEventListener('keydown',e=>{if(e.key==='Enter')filter();});stat.addEventListener('change',filter);return [heading('Data Akuisisi Klinik','Data operasional dari spreadsheet pribadi'),div('notice','Perubahan kolom yang diizinkan disimpan ke Google Sheets personal. Perubahan ke tim dilakukan oleh Apps Script; identitas ganda, formula, dan konflik tidak ditimpa otomatis.'),panel('Database klinik',`${number(d.total)} hasil · ${d.size} per halaman`,div('toolbar',div('search',search),stat,btn('Cari',filter,'primary')),table(['Nama faskes','Domisili / area','AE','Progress','Aksi'],d.rows.map(r=>[div('',h('strong',{},r.name),h('small',{class:'muted'},r.ambiguous?'Identitas perlu review':r.address)),`${r.city||'—'} / ${r.area||'—'}`,r.ae||'—',badge(r.status),btn('Edit',()=>editClinic(r,d.fields),'small',{disabled:r.ambiguous})])),div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),div('row',btn('←',()=>{clinicState.page--;navigate('clinics');},'small',{disabled:d.page<=1}),btn('→',()=>{clinicState.page++;navigate('clinics');},'small',{disabled:d.page*d.size>=d.total}))))];}
-function editClinic(r,fields){let choice=select('field',Object.entries(fields).map(([k,v])=>({value:k,label:v.label})),'7'),holder=div('wide');let valEl;const update=()=>{const f=fields[choice.value],raw=r.values[choice.value];if(f.type==='enum')valEl=select('value',[{value:'',label:'Kosong'},...f.options],String(raw??''));else if(f.type==='date')valEl=input('value','',iso(raw),'date');else if(f.type==='bool')valEl=select('value',[{value:'',label:'Kosong'},{value:'true',label:'TRUE'},{value:'false',label:'FALSE'}],raw===true||raw==='TRUE'?'true':raw===false||raw==='FALSE'?'false':'');else valEl=textArea('value',String(raw??''));holder.replaceChildren(field('Nilai baru',valEl,true));};choice.addEventListener('change',update);update();const f=h('form',{},div('form-grid',field('Kolom yang diperbarui',choice,true),holder));showModal(r.name,'Satu field per perubahan; validasi dan formula diperiksa server.',submitForm(f,async v=>{let i=Number(v.field),value=fields[i].type==='bool'&&v.value!==''?v.value==='true':v.value;const out=await api('clinic-update',{key:r.key,field:i,expected:r.values[i],value},true);notify(out.message);await navigate('clinics');}));}
+function renderClinics(d){
+ const search=input('q','Cari nama, alamat, PIC, atau isi kolom lain',clinicState.q);
+ const stat=select('status',[{label:'Semua progress',value:''},...d.statuses],clinicState.status);
+ const filter=()=>{
+   clinicState={q:search.value,status:stat.value,page:1};
+   navigate('clinics');
+ };
+ search.addEventListener('keydown',e=>{if(e.key==='Enter')filter();});
+ stat.addEventListener('change',filter);
+ const checks=new Set([8,9,10,11,12,13,15,16,17]);
+ const grid=table(d.columns,d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
+   const value=cells[i]??'';
+   if(i===0&&d.source)return link(String(value),d.source+'&range=A'+row);
+   if(i===7&&value)return badge(value);
+   if(checks.has(i)&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
+     const checked=String(value).toUpperCase()==='TRUE';
+     return h('span',{class:checked?'clinic-check checked':'clinic-check',role:'img','aria-label':checked?'Dicentang':'Tidak dicentang'},checked?'☑':'☐');
+   }
+   return value===''?'—':value;
+ })));
+ grid.classList.add('clinic-grid');
+ if(d.rows.length){
+   grid.tabIndex=0;
+   grid.setAttribute('aria-label','Tabel klinik. Geser horizontal untuk melihat semua kolom.');
+ }
+ const move=step=>{clinicState.page+=step;navigate('clinics');};
+ return [
+   heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+   panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua 31 kolom',
+     div('toolbar',div('search',search),stat,btn('Cari',filter,'primary')),grid,
+     div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),
+       div('row',btn('←',()=>move(-1),'small',{disabled:d.page<=1}),
+         btn('→',()=>move(1),'small',{disabled:d.page*d.size>=d.total}))))
+ ];
+}
 function renderPks(d){const s=d.rows,filter=input('q','Cari nama klinik atau file'),status=select('status',[{label:'Semua status',value:''},'PENDING','RETURNED','SIGNED VERIFIED','NEED REVIEW']),holder=div('');const paint=()=>{const q=filter.value.toLowerCase(),st=status.value,rows=s.filter(r=>(!q||(r.name+' '+r.filename).toLowerCase().includes(q))&&(!st||r.status===st));holder.replaceChildren(table(['Klinik','Pengajuan','Dikembalikan','Status','PDF / Email','Verifikasi'],rows.map(r=>[r.name,dateText(r.submitted),dateText(r.returned),div('',badge(r.status),r.status==='PENDING'?h('small',{class:'muted'},' '+(Number.isFinite(Number(r.age))&&r.age!==''?r.age+' hari':'')):null),div('row',link('PDF',r.pdf),link('Ajukan',r.submission),link('Balasan',r.reply)),div('row',h('small',{},r.verification||'—'),btn('Review',()=>editPks(r),'small'))])));};filter.addEventListener('input',paint);status.addEventListener('change',paint);paint();return [heading('Monitoring PKS','Pengembalian PKS internal dari Bu Mariani'),div('kpis',kpi('Total',number(s.length),'Data monitoring'),kpi('Returned / Verified',number(s.filter(r=>['RETURNED','SIGNED VERIFIED'].includes(r.status)).length),'Dokumen dikembalikan'),kpi('Pending',number(s.filter(r=>r.status==='PENDING').length),'Belum ada balasan cocok'),kpi('Signed Verified',number(s.filter(r=>r.status==='SIGNED VERIFIED').length),'Verifikasi manual')),div('notice','Returned bukan bukti bahwa tanda tangan sudah diperiksa. Review hanya setelah membuka dokumen asli.'),panel('Register PKS','PDF tersimpan di Drive; data email diperbarui Apps Script.',div('toolbar',div('search',filter),status),holder)];}
 function editPks(r){const f=h('form',{},div('form-grid',field('Verifikasi',select('verification',['Belum diverifikasi','Terverifikasi','Perlu review'],['Belum diverifikasi','Terverifikasi','Perlu review'].includes(r.verification)?r.verification:'Belum diverifikasi'),true),field('Catatan',textArea('note',r.note),true)),p('Pilih Terverifikasi hanya setelah mengecek dokumen secara manual.','muted'),r.pdf?link('Buka PDF asli ↗',r.pdf):p('PDF belum ada.','muted'));showModal(r.name,'Verifikasi internal',submitForm(f,async v=>{await api('pks-update',{...v,row:r.row,name:r.name,expectedVerification:r.verification,expectedNote:r.note},true);notify('Verifikasi disimpan.');await navigate('pks');}));}
 function renderRekap(d){let q=input('q','Cari nama dokumen'),holder=div('');const paint=()=>{let rs=d.rows.filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase()));holder.replaceChildren(p(`${number(rs.length)} dokumen`,'muted'),table(['Nama file','Tanggal diubah','Ukuran (KB)','Dokumen'],rs.map(r=>[r.name,r.date||'—',r.size??'—',link('Buka PDF ↗',r.url)])));};q.addEventListener('input',paint);paint();return [heading('Arsip PKS','Metadata dokumen dari Rekap PKS'),panel('Dokumen kerja sama','Akses file mengikuti izin Google Drive.',q,holder)];}

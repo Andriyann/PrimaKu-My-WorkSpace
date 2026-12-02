@@ -4,3 +4,9 @@
 .folder-grid .folder-card{justify-content:flex-start;min-height:84px;padding:20px;text-align:left;overflow-wrap:anywhere;background:#fff;border-top:3px solid #28726a}
 
 .note-text{white-space:pre-wrap}
+
+.clinic-grid .table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+.clinic-grid .table td{min-width:105px;max-width:290px}
+.clinic-grid .table th:first-child,.clinic-grid .table td:first-child{position:sticky;left:0;z-index:1;min-width:185px;border-right:1px solid var(--line);background:var(--bg)}
+.clinic-grid .clinic-check{font-size:1rem;color:var(--muted)}
+.clinic-grid .clinic-check.checked{color:#187653}

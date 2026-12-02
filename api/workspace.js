@@ -63,7 +63,23 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   }
   return respond(res,200,teamOverview(clinics,today(),dashboard));
  }
- if(action==='clinics'&&method==='GET'){const rows=await tabRows(tabs.clinic,'A1:AH');const q=clean(req.query.q,150).toLowerCase(),status=clean(req.query.status,100);const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),counts={};for(const r of rows.slice(1)){if(r[0]){const k=keyOf(r);counts[k]=(counts[k]||0)+1;}}const found=rows.slice(1).filter(r=>r[0]&&(!q||[r[0],r[2],r[3],r[6]].join(' ').toLowerCase().includes(q))&&(!status||r[7]===status));return respond(res,200,{total:found.length,page,size:40,fields,rows:found.slice((page-1)*40,page*40).map(r=>({key:keyOf(r),ambiguous:counts[keyOf(r)]!==1,name:r[0],address:r[1]||'',city:r[2]||'',area:r[3]||'',ae:r[6]||'',status:r[7]||'',values:Object.fromEntries(Object.keys(fields).map(i=>[i,r[i]??'']))}))});}
+ if(action==='clinics'&&method==='GET'){
+  const {team}=cfg();
+  const [header,...rows]=await values(team,tabs.clinic,'A1:AE','FORMATTED_VALUE');
+  if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
+   throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
+  }
+  const q=norm(clean(req.query.q,150)),status=norm(clean(req.query.status,100));
+  const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),size=40;
+  const found=rows.map((cells,index)=>({cells,row:index+2})).filter(({cells})=>
+   norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status));
+  const columns=Array.from({length:31},(_,i)=>header[i]||col(i));
+  const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
+  return respond(res,200,{columns,statuses,total:found.length,page,size,
+   source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
+   rows:found.slice((page-1)*size,page*size)
+  });
+ }
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}
  if(action==='pks'&&method==='GET'){const rows=await tabRows(tabs.pks,'A1:K');return respond(res,200,{rows:rows.slice(1).map((r,i)=>({row:i+2,name:r[0]||'',submitted:displayDate(r[1])||r[1]||'',returned:displayDate(r[2])||r[2]||'',status:r[3]||'',age:r[4]??'',pdf:textLink(r[5]),submission:textLink(r[6]),reply:textLink(r[7]),verification:r[8]||'',note:r[9]||'',filename:r[10]||''})).filter(r=>r.name)});}
  if(action==='pks-update'&&method==='POST'){const b=body(req),n=Number(b.row);if(!Number.isInteger(n)||n<2||n>50000)throw fail('Baris tidak valid');const r=(await tabRows(tabs.pks,`A${n}:K${n}`))[0]||[];if(r[0]!==b.name||!equal(r[8],b.expectedVerification)||!equal(r[9],b.expectedNote))throw fail('Data berubah. Muat ulang.',409);const status=clean(b.verification,100);if(!['Belum diverifikasi','Terverifikasi','Perlu review'].includes(status))throw fail('Status verifikasi tidak valid');if(status==='Terverifikasi'&&!r[5])throw fail('Dokumen belum tersedia');const updates=[[`I${n}`,status],[`J${n}`,clean(b.note,2000)]];if(status==='Terverifikasi'&&['RETURNED','SIGNED VERIFIED'].includes(r[3]))updates.push([`D${n}`,'SIGNED VERIFIED']);else if(r[3]==='SIGNED VERIFIED'&&status!=='Terverifikasi')updates.push([`D${n}`,'RETURNED']);await writeCells(cfg().personal,tabs.pks,updates);return respond(res,200,{ok:true});}
