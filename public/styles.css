@@ -60,3 +60,31 @@
  dialog[open]{animation:workspace-enter .2s ease-out}
  @keyframes workspace-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 }
+
+.workspace-heading{padding:14px 20px;align-items:center;border:1px solid var(--line);border-radius:16px;background:linear-gradient(110deg,var(--surface),var(--accent-soft))}
+.heading-copy{flex:1 1 230px;min-width:0}
+.heading-end{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap}
+.heading-end>.row:empty{display:none}
+.health-doodle{display:block;width:90px;aspect-ratio:1;flex:none;background:url('/health-doodles.png') no-repeat;background-size:300% 300%;pointer-events:none}
+.dashboard-heading .health-doodle{width:116px}
+.health-doodle-0{background-position:0 0}
+.health-doodle-1{background-position:50% 0}
+.health-doodle-2{background-position:100% 0}
+.health-doodle-3{background-position:0 50%}
+.health-doodle-4{background-position:50% 50%}
+.health-doodle-5{background-position:100% 50%}
+.health-doodle-6{background-position:0 100%}
+.health-doodle-7{background-position:50% 100%}
+.health-doodle-8{background-position:100% 100%}
+.login-art{display:flex;align-items:center;justify-content:space-between;gap:16px}
+[data-theme="dark"] .health-doodle{filter:drop-shadow(0 0 6px #a5d8fb55)}
+@media(max-width:700px){
+ .workspace-heading{padding:12px 14px;gap:8px}
+ .heading-copy{flex-basis:170px}
+ .heading-end{justify-content:flex-start;gap:8px}
+ .health-doodle,.dashboard-heading .health-doodle{width:66px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .health-doodle{transition:transform .25s ease-out}
+ .workspace-heading:hover .health-doodle{transform:translateY(-3px) rotate(-4deg)}
+}
