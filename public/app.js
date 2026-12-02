@@ -171,6 +171,31 @@ function renderFolders(data){
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
 }
+function todayTaskCount(data){
+ return kpi('Task aktif',data.error?'—':number(data.rows.length),'Google Tasks hari ini');
+}
+function todayTasks(data){
+ if(data.error)return errorBox(data.error,refreshTodayTasks);
+ return data.rows.length?div('list',data.rows.map(t=>div('list-item',h('strong',{},t.title),p(t.list,'muted')))):
+   div('empty','Tidak ada task aktif yang jatuh tempo hari ini.');
+}
+let tasksRefreshing=false;
+async function refreshTodayTasks(){
+ if(tasksRefreshing||role!=='admin'||view!=='dashboard'||document.hidden)return;
+ const holder=document.querySelector('.today-tasks');
+ const count=document.querySelector('.today-task-count');
+ if(!holder||!count)return;
+ tasksRefreshing=true;
+ try{
+   const data=await api('calendar-tasks').catch(error=>({error}));
+   if(holder.isConnected){
+     holder.replaceChildren(todayTasks(data));
+     count.replaceChildren(todayTaskCount(data));
+   }
+ }finally{tasksRefreshing=false;}
+}
+setInterval(refreshTodayTasks,60000);
+document.addEventListener('visibilitychange',refreshTodayTasks);
 function renderDashboard(d){
  const day=today(),start=Date.parse(day+'T00:00:00+07:00'),end=start+86400000;
  const instant=value=>Date.parse(value?.length===10?value+'T00:00:00+07:00':value);
@@ -178,9 +203,9 @@ function renderDashboard(d){
  const clock=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
  const retry=()=>navigate('dashboard');
  return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
- div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),kpi('Task aktif',d.googleTasks.error?'—':number(d.googleTasks.rows.length),'Google Tasks hari ini'),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin')),
+ div('kpis',kpi('Agenda hari ini',d.calendar.error?'—':number(events.length),'Google Calendar'),div('today-task-count',todayTaskCount(d.googleTasks)),kpi('Sent PKS minggu ini',d.error?'—':number(d.sentThisWeek),'Tanggal kirim sejak Senin')),
  div('cols',panel('Agenda hari ini','Google Calendar · WIB',d.calendar.error?errorBox(d.calendar.error,retry):events.length?div('list',events.map(e=>div('list-item',h('strong',{},e.start.length===10?'Seharian':instant(e.start)<start?'Berlangsung':clock.format(instant(e.start))),p(e.title)))):div('empty','Belum ada agenda hari ini.'),btn('Buka kalender',()=>navigate('calendar'),'small')),
- panel('Task hari ini','Google Tasks',d.googleTasks.error?errorBox(d.googleTasks.error,retry):d.googleTasks.rows.length?d.googleTasks.rows.map(t=>div('list-item',h('strong',{},t.title),p(t.list,'muted'))):div('empty','Tidak ada task aktif yang jatuh tempo hari ini.'))),
+ panel('Task hari ini','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
  ...(d.summary?[dashboardCharts(d.summary),metrics(d.summary)]:[])];
 }
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview'))),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),metrics(s),dashboardCharts(s),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
