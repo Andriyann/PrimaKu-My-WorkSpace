@@ -2,3 +2,5 @@
 
 .folder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px}
 .folder-grid .folder-card{justify-content:flex-start;min-height:84px;padding:20px;text-align:left;overflow-wrap:anywhere;background:#fff;border-top:3px solid #28726a}
+
+.note-text{white-space:pre-wrap}
