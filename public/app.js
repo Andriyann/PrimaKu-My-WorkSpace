@@ -508,15 +508,35 @@ function onePPReviewNotice(refreshTable){
  return holder;
 }
 function onePPChart(counts,active,onChange){
- const max=Math.max(1,counts.joined+counts.notJoined);
+ const total=counts.joined+counts.notJoined;
  const series=[['joined','Ikut One PP'],['notJoined','Tidak ikut One PP']];
+ const svg=(tag,attrs)=>{
+   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+   for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
+   return node;
+ };
+ const ring=svg('svg',{viewBox:'0 0 120 120','aria-hidden':'true'});
+ const circle={cx:60,cy:60,r:49,pathLength:100,fill:'none','stroke-width':16};
+ ring.append(svg('circle',{...circle,class:'one-pp-ring-track'}));
+ let offset=0;
+ const toggle=key=>onChange(active===key?'':key);
+ const legend=series.map(([key,label])=>{
+   const percentage=total?100*counts[key]/total:0;
+   if(percentage){
+     const segment=svg('circle',{...circle,class:'one-pp-segment '+key+(active&&active!==key?' inactive':''),
+       transform:'rotate(-90 60 60)','stroke-dasharray':percentage+' '+(100-percentage),'stroke-dashoffset':-offset});
+     segment.addEventListener('click',()=>toggle(key));
+     ring.append(segment);
+   }
+   offset+=percentage;
+   return h('button',{class:'btn one-pp-legend '+key,type:'button',
+     'aria-pressed':active===key,onclick:()=>toggle(key)},
+     h('span',{class:'one-pp-swatch','aria-hidden':'true'}),h('span',{},label),
+     h('strong',{},number(counts[key])+' · '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(percentage)+'%'));
+ });
  return panel('Partisipasi One PP','Status dari Join One Price',
-   div('chart',series.map(([key,label])=>h('button',{
-     class:'btn bar-row one-pp-chart-bar '+key,type:'button',
-     'aria-pressed':active===key,'aria-label':label+' · '+number(counts[key])+' klinik',
-     onclick:()=>onChange(active===key?'':key)
-   },div('label',h('span',{},label),h('strong',{},number(counts[key]))),
-     h('progress',{value:counts[key],max,'aria-hidden':'true'})))),
+   div('one-pp-chart',div('one-pp-donut',ring,div('one-pp-donut-total',h('strong',{},number(total)),h('span',{},'klinik'))),
+     div('one-pp-legend-list',legend)),
    counts.unspecified?p(number(counts.unspecified)+' klinik belum memiliki status Ya atau Tidak.','muted'):null,
    active?div('row',p('Filter aktif · '+series.find(([key])=>key===active)?.[1],'muted'),
      btn('Hapus filter One PP',()=>onChange(''),'small')):null);
