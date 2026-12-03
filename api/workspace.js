@@ -98,7 +98,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return respond(res,200,await tasksForDay(from,to,req.query.completed==='1'));
  }
  if(action==='acquisition-periods'&&method==='GET'){
-  return respond(res,200,readAcquisitionPeriods(await values(cfg().team,tabs.dashboard,'A1:30')));
+  return respond(res,200,readAcquisitionPeriods(await values(cfg().team,tabs.dashboard,'A1:60')));
  }
  if(action==='one-pp-review'&&method==='GET')return respond(res,200,await onePPReview());
  if(action==='one-pp-review'&&method==='POST'){

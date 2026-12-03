@@ -25,5 +25,27 @@ test('acquisition periods use the sheet dates and totals and keep blank cells se
   assert.equal(result.periods.length,3);
   assert.deepEqual(result.metrics[2],{label:'Follow-up',total:5663,values:[0,0,236]});
   assert.deepEqual(result.metrics.at(-2),{label:'Sent PKS',total:11,values:[0,0,null]});
-  assert.throws(()=>readAcquisitionPeriods(sheet.slice(0,6)),/tidak ditemukan/);
+  assert.throws(()=>readAcquisitionPeriods(sheet.slice(0,3)),/Belum menemukan/);
+});
+
+test('period dashboard accepts shifted and renamed headers, extra metrics, and missing legacy rows',()=>{
+  const sheet=[
+    ['Tim'],
+    ['', '', '', 'Jumlah', '', '1 Jan 2027', '', '8 Jan 2027'],
+    [],
+    ['', '', '', '', '', '7 Jan 2027', '', '14 Jan 2027'],
+    ['', '', 'Initial Contact',12,'',7,'',5],
+    ['', '', 'FU 1',4,'',0,'',4],
+    ['', '', 'Metrik baru',7,'',3,'',4],
+    ['', '', 'Signed PKS',5,'',2,'',3]
+  ];
+  assert.deepEqual(readAcquisitionPeriods(sheet),{
+    periods:[{start:'2027-01-01',end:'2027-01-07'},{start:'2027-01-08',end:'2027-01-14'}],
+    metrics:[
+      {label:'Initial Contact',total:12,values:[7,5]},
+      {label:'Follow-up 1',total:4,values:[0,4]},
+      {label:'Metrik baru',total:7,values:[3,4]},
+      {label:'Sign PKS',total:5,values:[2,3]}
+    ]
+  });
 });
