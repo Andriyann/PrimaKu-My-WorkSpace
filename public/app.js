@@ -30,8 +30,10 @@ function bars(entries,max,onSelect){
 }
 function verticalBars(entries,onSelect){
  const max=Math.max(1,...entries.map(([,value])=>value??0));
- return div('vertical-chart',entries.map(([label,value])=>{
-   const height=Math.max(0,118*(value??0)/max);
+ const heightFor=value=>Math.max(0,118*(value??0)/max);
+ const needsMarker=value=>heightFor(value)>0&&heightFor(value)<5;
+ return div('',div('vertical-chart',entries.map(([label,value])=>{
+   const height=heightFor(value);
    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
    svg.setAttribute('viewBox','0 0 56 124');
    svg.setAttribute('aria-hidden','true');
@@ -40,12 +42,19 @@ function verticalBars(entries,onSelect){
      bar.setAttribute(key,attribute);
    }
    svg.append(bar);
+   if(needsMarker(value)){
+     const marker=document.createElementNS(svg.namespaceURI,'circle');
+     marker.setAttribute('cx','28');
+     marker.setAttribute('cy',String(121-height));
+     marker.setAttribute('r','3');
+     svg.append(marker);
+   }
    const content=[h('strong',{},value==null?'—':number(value)),svg,h('span',{},label)];
    return onSelect&&value!=null
      ?h('button',{type:'button',class:'vertical-bar report-chart-button',
        'aria-label':label+' · '+number(value),onclick:()=>onSelect(label)},content)
      :div('vertical-bar',content);
- }));
+ })),entries.some(([,value])=>needsMarker(value))?p('Titik menandai nilai positif dengan batang yang sangat pendek.','muted'):null);
 }
 const healthArt={dashboard:0,acquisition:1,pks:2,clinics:3,support:4,notes:5,sync:6,calendar:7,presentation:8,rekap:2,'linked-sheet':1,login:8};
 function healthDoodle(page){

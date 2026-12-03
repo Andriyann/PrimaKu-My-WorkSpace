@@ -186,7 +186,7 @@
 button.vertical-bar { cursor: pointer; }
 button.vertical-bar:hover { background: var(--bg); }
 .vertical-bar svg { align-self: stretch; width: min(100%, 66px); height: 140px; overflow: visible; }
-.vertical-bar rect { fill: var(--bar-color); }
+.vertical-bar :is(rect,circle) { fill: var(--bar-color); }
 .vertical-bar:nth-child(6n+2) { --bar-color: #d67d32; }
 .vertical-bar:nth-child(6n+3) { --bar-color: #349570; }
 .vertical-bar:nth-child(6n+4) { --bar-color: #8467d2; }
