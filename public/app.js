@@ -576,12 +576,12 @@ function renderDashboard(d){
  const period=weekly?dateText(weekly.start)+' – '+dateText(weekly.end):'Periode belum tersedia di sheet tim';
  return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
  dashboardGreeting(day),
+ div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
+ panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
  panel('Rentang data Dashboard','Pilih satu tanggal untuk melihat periode PKS yang memuat tanggal tersebut di sheet tim.',
    dateControls(range,next=>{viewDates.set('dashboard',next);navigate('dashboard');}),field('Tanggal dalam periode PKS',periodDay)),
  div('kpis',div('today-agenda-count',agendaCount(d.calendar,range)),div('today-task-count',todayTaskCount(d.googleTasks)),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sent PKS pada periode':'Sent PKS minggu ini',weekly?.sent==null?'—':number(weekly.sent),period),weekly?()=>openPksWeek(weekly,false):null),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sign PKS pada periode':'Sign PKS minggu ini',weekly?.signed==null?'—':number(weekly.signed),period),weekly?()=>openPksWeek(weekly,true):null)),
- teamAcquisition(d,retry),
- div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
- panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks))))];
+ teamAcquisition(d,retry)];
 }
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){
