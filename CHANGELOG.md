@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 00:28 WIB — Menyimpan email refund terkirim ke riwayat, mengosongkan formulir setelah kirim, dan menyediakan pengisian ulang dari riwayat.
 - 2026-12-04 00:20 WIB — Meratakan gambar bukti pembayaran dan tanda tangan ke tengah serta menampilkan kode booking hanya di email refund.
 - 2026-12-03 23:54 WIB — Menampilkan pesan berhasil saat tanggal PKS lengkap atau validasi One PP selesai.
 - 2026-12-03 23:50 WIB — Memperbaiki pemuatan Data Klinik, peringatan tanggal PKS, dan dialog tambah baris.

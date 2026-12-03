@@ -1631,6 +1631,9 @@ function meetingGuests({label="Tambahkan tamu",single=false,refund=false,onSelec
  return {section:div('meeting-guests',field(label,search),matches,selected,
    refund?null:h('label',{class:'row'},invite,'Kirim undangan ke tamu yang dipilih')),guests,invite,search,restore(people){
    guests.clear();
+   search.value='';
+   revision++;
+   matches.replaceChildren();
    for(const person of people)guests.set(person.email,person);
    paint();
  }};
@@ -1856,8 +1859,10 @@ function renderRefund(data){
  submitter.maxLength=120;
  const salutation=input('salutation','Contoh: Bu Indira','Bu Indira');
  salutation.maxLength=100;
+ salutation.defaultValue=salutation.value;
  const subject=input('subject','','Pengajuan Refund');
  subject.maxLength=180;
+ subject.defaultValue=subject.value;
  const message=textArea('message');
  message.maxLength=6000;
  message.rows=12;
@@ -1865,7 +1870,7 @@ function renderRefund(data){
  const actions=div('row');
  const links=div('row');
  const signatureInEmail=p('','note-text muted');
- let processing=false,lastSent='';
+ let processing=false;
  const form=h('form',{},
    div('form-grid',controls,field('Alasan Cancel',reason,true),field('Bukti pembayaran (PNG, JPG, atau PDF, maks. 2 MB)',proof,true)),
    h('h3',{},'Email refund'),recipient.section,cc.section,
@@ -1881,7 +1886,7 @@ function renderRefund(data){
  let saveTimer,dirty=false;
  function showHistory(){
    historySelect.replaceChildren(h('option',{value:''},'Pilih riwayat…'),...history.map((record,index)=>
-     h('option',{value:String(index)},[record.fields.clinic||record.fields.name||'Draf refund',
+     h('option',{value:String(index)},[record.fields.clinic||record.fields.name||'Refund',record.sentId?'Terkirim':'Riwayat lama',
        new Date(record.savedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})].join(' · '))));
  }
  function restoreDraft(record){
@@ -1893,7 +1898,7 @@ function renderRefund(data){
    if(record.fields.submitterName)submitter.value=record.fields.submitterName;
    recipient.restore(record.to);
    cc.restore(record.cc);
-   edited=record.edited;
+   edited=Boolean(record.sentId)||record.edited;
    updateMessage();
  }
  function draftSnapshot(){
@@ -1903,23 +1908,43 @@ function renderRefund(data){
    delete snapshot.fields.guestSearch;
    return snapshot;
  }
- async function saveDraft(saveHistory=false,archived=null){
-   if(!archived){
-     clearTimeout(saveTimer);
-     if(!dirty&&!saveHistory)return;
-     dirty=false;
-   }
-   const snapshot={...(archived||draftSnapshot()),saveHistory,archiveOnly:Boolean(archived)};
-   storageStatus.textContent='Menyimpan draf…';
+ function queueDraft(snapshot){
    const job=refundSaveQueue.catch(()=>{}).then(()=>api('refund-history',snapshot,true));
    refundSaveQueue=job;
+   return job;
+ }
+ async function saveDraft(){
+   clearTimeout(saveTimer);
+   if(!dirty)return;
+   dirty=false;
+   storageStatus.textContent='Menyimpan draf…';
    try{
-     const {draft}=await job;
-     if(saveHistory){history=[draft,...history].slice(0,30);showHistory();}
-     storageStatus.textContent=saveHistory?'Tersimpan di riwayat.':'Draf tersimpan.';
+     await queueDraft(draftSnapshot());
+     storageStatus.textContent='Draf tersimpan.';
    }catch(error){
-     if(!archived)dirty=true;
+     dirty=true;
      storageStatus.textContent=error.message;
+   }
+ }
+ function resetSentForm(){
+   form.reset();
+   recipient.restore([]);
+   cc.restore([]);
+   edited=false;
+   updateMessage();
+ }
+ async function archiveSent(snapshot){
+   try{
+     const {draft}=await queueDraft(snapshot);
+     history=[draft,...history.filter(item=>item.sentId!==draft.sentId)].slice(0,30);
+     showHistory();
+     storageStatus.replaceChildren('Email terkirim tersimpan di riwayat.');
+   }catch{
+     const retry=btn('Coba simpan riwayat lagi',()=>{
+       retry.disabled=true;
+       void archiveSent(snapshot);
+     },'small');
+     storageStatus.replaceChildren('Email sudah terkirim. Riwayat atau draf belum tersimpan dengan benar. ',retry);
    }
  }
  function scheduleDraft(){
@@ -2004,16 +2029,23 @@ function renderRefund(data){
          });
          payload.proof={type:file.type,data:encoded};
        }
-       const snapshot=JSON.stringify(payload);
-       if(sending&&lastSent===snapshot){notify('Email dengan isian ini sudah dikirim.');return;}
+       const sentId=sending?crypto.randomUUID():null;
+       if(sending)await saveDraft();
        const result=await api(action,payload,true);
+       if(sending){
+         const clearDraft=JSON.stringify(draftSnapshot())===JSON.stringify(archived);
+         if(clearDraft){
+           clearTimeout(saveTimer);
+           dirty=false;
+           resetSentForm();
+         }
+         await archiveSent({...archived,sentId,clearDraft});
+       }
        if(gmail){
-         if(sending)lastSent=snapshot;
          const status=sending?'Email refund sudah dikirim.':'Draft tersimpan di Gmail.';
          links.replaceChildren(p(status),link(sending?'Buka email terkirim ↗':'Buka Drafts Gmail ↗',result.url,'btn small'));
          notify(status);
        }else downloadRefundFile(result);
-       void saveDraft(true,archived);
      }catch(error){notify(error.message,true);}
      finally{processing=false;button.disabled=false;}
    },sending?'primary':'small');
@@ -2028,7 +2060,7 @@ function renderRefund(data){
    heading('Pengajuan Refund','CS Task · Form Refund Booking Vaccine'),
    panel('Data dan draft refund',data.connected?'Gmail akun kerja terhubung.':'Hubungkan Gmail sebelum mengisi agar bisa membuat draft atau mengirim email.',
      link('Lihat template Google Docs ↗','https://docs.google.com/document/d/1Ft9c_KYxRj3hrfAQFX2gJvmPTlBfUYM9/edit','btn small'),
-     div('row',historySelect,btn('Simpan ke riwayat',()=>saveDraft(true),'small')),storageStatus,form),
+     field('Riwayat refund',historySelect),storageStatus,form),
    panel('Signature','Signature teks ditambahkan di akhir email. Gambar tanda tangan masuk ke kolom Diajukan di form Word.',
      field('Signature email',signature),field('Nama pengaju',submitter),
      btn('Gambar tanda tangan',()=>drawRefundSignature(image=>{
