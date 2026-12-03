@@ -67,6 +67,7 @@
 .heading-end>.row:empty{display:none}
 .health-doodle{display:block;width:90px;aspect-ratio:1;flex:none;background:url('/health-doodles.png') no-repeat;background-size:300% 300%;pointer-events:none}
 .dashboard-heading .health-doodle{width:116px}
+.dashboard-shortcuts{flex-wrap:wrap;gap:12px;padding-block:4px}
 .health-doodle-0{background-position:0 0}
 .health-doodle-1{background-position:50% 0}
 .health-doodle-2{background-position:100% 0}

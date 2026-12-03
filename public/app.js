@@ -1411,8 +1411,9 @@ function renderDashboard(d){
    btn('Buat PKS',()=>navigate('pks-automation')),
    btn('Buat Refund',()=>navigate('refund'))
  ]:[];
- return [heading('Dashboard kerja',dateText(day)+' · WIB',...shortcuts,
+ return [heading('Dashboard kerja',dateText(day)+' · WIB',
    h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
+ shortcuts.length?div('row dashboard-shortcuts',shortcuts):null,
  div('dashboard-intro',div('dashboard-intro-stack',dashboardGreeting(),dashboardClock(range,d.calendar,d.googleTasks)),spotifyCard()),
  div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
  panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
