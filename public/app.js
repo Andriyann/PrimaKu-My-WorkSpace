@@ -18,7 +18,16 @@ async function api(action,params={},post=false){const url='/api/workspace?'+new 
 function table(headers,rows){if(!rows.length)return div('empty','Belum ada data yang cocok.');return div('table-wrap',h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},x)))))));}
 function panel(title,sub,...content){return div('panel',div('panel-header',div('',h('h2',{},title),sub?p(sub):null)),content);}
 const kpi=(label,val,note,mark='')=>div('kpi',h('span',{class:'label'},label),h('div',{class:'number'},val),mark?h('span',{class:'mark'},mark):null,note?h('small',{},note):null);
-function bars(arr,max){return div('chart',arr.map(([name,value])=>div('bar-row',div('label',h('span',{},name),h('strong',{},number(value))),h('progress',{max:Math.max(1,max),value:Number(value)||0,'aria-label':`${name}: ${value}`}))));}
+function bars(entries,max,onSelect){
+ return div('chart',entries.map(([name,value])=>{
+   const content=[div('label',h('span',{},name),h('strong',{},value==null?'—':number(value))),
+     h('progress',{max:Math.max(1,max),value:Number(value)||0,'aria-hidden':'true'})];
+   return onSelect&&value!=null
+     ?h('button',{type:'button',class:'btn bar-row report-chart-button',
+       'aria-label':name+' · '+number(value)+' · Buka Data Klinik',onclick:()=>onSelect(name)},content)
+     :div('bar-row',content);
+ }));
+}
 const healthArt={dashboard:0,acquisition:1,pks:2,clinics:3,support:4,notes:5,sync:6,calendar:7,presentation:8,rekap:2,'linked-sheet':1,login:8};
 function healthDoodle(page){
  const variant=healthArt[page]??([...page].reduce((sum,char)=>sum+char.codePointAt(0),0)%9);
@@ -35,6 +44,10 @@ function pdfButton(title,getReport){
      const printed=div('print-report',h('h1',{},title),p('Diekspor '+dateText(today())+' · WIB','muted'),report.cloneNode(true));
      printed.id='print-report';
      printed.querySelectorAll('button').forEach(control=>{
+       if(control.matches('.report-chart-button')){
+         control.replaceWith(div('bar-row',Array.from(control.childNodes)));
+         return;
+       }
        const keep=control.matches('.column-filter')||control.closest('td')&&/^\d[\d.,]*$/.test(control.textContent.trim());
        if(keep)control.replaceWith(control.textContent.trim().replace(/ [⌄▾]$/,''));
        else control.remove();
@@ -745,7 +758,12 @@ function acquisitionPeriodDashboard(){
        grid.classList.add('clinic-grid');
        grid.tabIndex=0;
        grid.setAttribute('aria-label','Ringkasan akuisisi per periode');
-       results.replaceChildren(grid);
+       const period=selection==='all'?null:periods[Number(selection)];
+       const chart=metrics.map(metric=>[metric.label,period?metric.values[Number(selection)]:metric.total]);
+       results.replaceChildren(
+         div('acquisition-bar-chart',h('h3',{},period?periodName(period):'Total di sheet'),
+           bars(chart,Math.max(0,...chart.map(([,value])=>value??0)),label=>openAcquisitionMetric(label,period))),
+         grid);
      };
      date.addEventListener('change',()=>{
        const index=periodFor(date.value);

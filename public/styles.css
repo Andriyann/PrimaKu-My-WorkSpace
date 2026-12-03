@@ -160,3 +160,11 @@
   .print-report .print-ignore { display: none; }
   .print-report .print-table-part + .print-table-part { break-before: page; }
 }
+
+.acquisition-bar-chart { margin: 14px 0 20px; }
+.acquisition-bar-chart .chart { gap: 6px; }
+.report-chart-button.bar-row { width: 100%; text-align: left; }
+.report-chart-button .label { width: 100%; gap: 10px; }
+@media print {
+  .print-report .acquisition-bar-chart { print-color-adjust: exact; }
+}
