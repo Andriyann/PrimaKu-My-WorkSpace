@@ -507,9 +507,10 @@ function onePPReviewNotice(refreshTable){
  if(!demo)void refresh();
  return holder;
 }
-function onePPChart(counts,active,onChange){
- const total=counts.joined+counts.notJoined;
- const series=[['joined','Ikut One PP'],['notJoined','Tidak ikut One PP']];
+function statusDonut(series,active,onChange){
+ const total=series.reduce((sum,item)=>sum+item.count,0);
+ const colors=['#429989','#c17b3f','#5688cf','#9768c1','#c45274','#3b93ae','#8b8c45','#a16852','#60769b','#70817b'];
+ const percentageFormat=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const svg=(tag,attrs)=>{
    const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
    for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
@@ -520,25 +521,31 @@ function onePPChart(counts,active,onChange){
  ring.append(svg('circle',{...circle,class:'one-pp-ring-track'}));
  let offset=0;
  const toggle=key=>onChange(active===key?'':key);
- const legend=series.map(([key,label])=>{
-   const percentage=total?100*counts[key]/total:0;
+ const legend=series.map(({value:key,label,count,color},index)=>{
+   const ink=color||colors[index%colors.length];
+   const percentage=total?100*count/total:0;
    if(percentage){
-     const segment=svg('circle',{...circle,class:'one-pp-segment '+key+(active&&active!==key?' inactive':''),
+     const segment=svg('circle',{...circle,class:'one-pp-segment'+(active&&active!==key?' inactive':''),stroke:ink,
        transform:'rotate(-90 60 60)','stroke-dasharray':percentage+' '+(100-percentage),'stroke-dashoffset':-offset});
      segment.addEventListener('click',()=>toggle(key));
      ring.append(segment);
    }
    offset+=percentage;
-   return h('button',{class:'btn one-pp-legend '+key,type:'button',
+   const button=h('button',{class:'btn one-pp-legend',type:'button',
      'aria-pressed':active===key,onclick:()=>toggle(key)},
-     h('span',{class:'one-pp-swatch','aria-hidden':'true'}),h('span',{},label),
-     h('strong',{},number(counts[key])+' · '+new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(percentage)+'%'));
+     svg('svg',{class:'one-pp-swatch',viewBox:'0 0 12 12','aria-hidden':'true'}),h('span',{},label),
+     h('strong',{},number(count)+' · '+percentageFormat.format(percentage)+'%'));
+   button.firstElementChild.append(svg('circle',{cx:6,cy:6,r:6,fill:ink}));
+   return button;
  });
- return panel('Partisipasi One PP','Status dari Join One Price',
-   div('one-pp-chart',div('one-pp-donut',ring,div('one-pp-donut-total',h('strong',{},number(total)),h('span',{},'klinik'))),
-     div('one-pp-legend-list',legend)),
+ return div('one-pp-chart',div('one-pp-donut',ring,div('one-pp-donut-total',h('strong',{},number(total)),h('span',{},'klinik'))),
+   div('one-pp-legend-list',legend));
+}
+function onePPChart(counts,active,onChange){
+ const series=[{value:'joined',label:'Ikut One PP',count:counts.joined},{value:'notJoined',label:'Tidak ikut One PP',count:counts.notJoined}];
+ return panel('Partisipasi One PP','Status dari Join One Price',statusDonut(series,active,onChange),
    counts.unspecified?p(number(counts.unspecified)+' klinik belum memiliki status Ya atau Tidak.','muted'):null,
-   active?div('row',p('Filter aktif · '+series.find(([key])=>key===active)?.[1],'muted'),
+   active?div('row',p('Filter aktif · '+series.find(item=>item.value===active)?.label,'muted'),
      btn('Hapus filter One PP',()=>onChange(''),'small')):null);
 }
 function renderSource(data){
@@ -1039,7 +1046,8 @@ function renderDashboard(d){
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){
  const search=input('q','Cari nama, alamat, PIC, atau isi kolom lain',clinicState.q);
- const stat=select('status',[{label:'Semua progress',value:''},...d.statuses],clinicState.status);
+ const stat=select('status',[{label:'Semua progress',value:''},...(d.progressOptions||d.statuses)],
+   d.progressOptions?String(clinicState.status||'').toLowerCase().trim().replace(/\s+/g,' '):clinicState.status);
  const filter=()=>{
    clinicState={...clinicState,q:search.value,status:stat.value,page:1};
    navigate('clinics');
@@ -1068,6 +1076,15 @@ function renderClinics(d){
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
+   d.progressChart?.length?panel('Progress Akuisisi BV',null,
+     statusDonut(d.progressChart,stat.value,status=>{
+       clinicState={...clinicState,status,page:1};
+       navigate('clinics');
+     }),
+     stat.value?btn('Hapus filter progress',()=>{
+       clinicState={...clinicState,status:'',page:1};
+       navigate('clinics');
+     },'small'):null):null,
    panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua 31 kolom',
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
      dateControls(clinicState,range=>{

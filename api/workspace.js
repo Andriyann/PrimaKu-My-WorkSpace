@@ -167,11 +167,25 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const q=norm(clean(req.query.q,150)),status=norm(clean(req.query.status,100));
   const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),size=40;
   const filters=parseFilters(req.query.filters,31);
-  const found=rows.map((cells,index)=>({cells,row:index+2,hits:metricData?.match(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
-   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status)&&matchesFilters(cells,filters));
+  const matching=rows.map((cells,index)=>({cells,row:index+2,hits:metricData?.match(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
+   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
   const columns=Array.from({length:31},(_,i)=>header[i]||col(i));
+  const progressKey=cells=>norm(cells[7])||'__blank__';
+  const progressLabels=new Map(rows.filter(cells=>norm(cells[0])).map(cells=>[
+    progressKey(cells),String(cells[7]??'').trim()||'Belum diisi'
+  ]));
+  const progressCounts=new Map();
+  for(const {cells} of matching){
+    const key=progressKey(cells);
+    progressCounts.set(key,(progressCounts.get(key)||0)+1);
+  }
+  const found=status?matching.filter(({cells})=>progressKey(cells)===status):matching;
+  const progressOptions=[...progressLabels].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'id'));
+  const progressChart=progressOptions.filter(({value})=>progressCounts.has(value)||value===status)
+    .map(({value,label})=>({value,label,count:progressCounts.get(value)||0}))
+    .sort((a,b)=>b.count-a.count);
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
-  return respond(res,200,{columns,statuses,total:found.length,page,size,
+  return respond(res,200,{columns,statuses,progressOptions,progressChart,total:found.length,page,size,
    ...(metricData?{metricDetail:{expected:metricData.expected,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
    source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({

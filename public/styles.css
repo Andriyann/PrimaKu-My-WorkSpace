@@ -126,8 +126,7 @@
 .one-pp-donut { position: relative; width: min(100%, 180px); flex: 0 1 180px; }
 .one-pp-donut svg { display: block; width: 100%; }
 .one-pp-ring-track { stroke: var(--bg); }
-.one-pp-segment { stroke: #429989; cursor: pointer; }
-.one-pp-segment.notJoined { stroke: #c17b3f; }
+.one-pp-segment { cursor: pointer; }
 .one-pp-segment.inactive { opacity: .35; }
 .one-pp-segment:hover { stroke-width: 19; }
 .one-pp-donut-total { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
@@ -136,5 +135,4 @@
 .one-pp-legend-list { display: grid; gap: 8px; flex: 1 1 230px; }
 .one-pp-legend { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; }
 .one-pp-legend[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
-.one-pp-swatch { width: 11px; height: 11px; border-radius: 50%; background: #429989; }
-.one-pp-legend.notJoined .one-pp-swatch { background: #c17b3f; }
+.one-pp-swatch { width: 11px; height: 11px;  }
