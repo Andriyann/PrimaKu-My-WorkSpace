@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sheetCellAction} from '../lib/sheet-actions.js';
+import {appendSheetRow,sheetCellAction} from '../lib/sheet-actions.js';
 
 test('clinic cell actions preserve formulas, check stale rows and write to the team tab',async t=>{
   Object.assign(process.env,{
@@ -42,4 +42,10 @@ test('clinic cell actions preserve formulas, check stale rows and write to the t
   assert.deepEqual(calls[1].body.requests,[{insertComment:{
     content:'Periksa data ini',coordinate:{sheetId:885807298,rowIndex:4,columnIndex:2}
   }}]);
+  await assert.rejects(appendSheetRow({source:'clinics',values:['','Alamat']}),/Nama Faskes/);
+  await appendSheetRow({source:'clinics',values:['Klinik Baru','Alamat','','','','081234','','','true']});
+  assert.match(decodeURIComponent(calls[2].url.pathname),/'Data Akuisisi Klinik'!A:AE:append$/);
+  assert.equal(calls[2].url.searchParams.get('insertDataOption'),'INSERT_ROWS');
+  assert.equal(calls[2].body.values[0][5],'081234');
+  assert.equal(calls[2].body.values[0][8],true);
 });

@@ -1,4 +1,5 @@
-import {sheetCellAction} from '../lib/sheet-actions.js';
+import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify} from '../lib/spotify.js';
+import {appendSheetRow,sheetCellAction} from '../lib/sheet-actions.js';
 import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
@@ -58,6 +59,18 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return respond(res,200,{...guestAggregate(summary),weekly,sentTotal,signedTotal});
  }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
+ const {email}=session(req);
+ if(action==='spotify-status'&&method==='GET')return respond(res,200,spotifyStatus(req,email));
+ if(action==='spotify-connect'&&method==='GET')return redirect(res,startSpotify(res,email));
+ if(action==='spotify-callback'&&method==='GET')return redirect(res,await finishSpotify(req,res,email));
+ if(action==='spotify-disconnect'&&method==='POST'){
+  disconnectSpotify(res);
+  return respond(res,200,{ok:true});
+ }
+ if(action==='sheet-add-row'&&method==='POST'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menambah baris.',403);
+  return respond(res,201,await appendSheetRow(body(req)));
+ }
  const cellActions={'sheet-cell':'inspect','sheet-edit-cell':'edit','sheet-comment':'comment'};
  if(method==='POST'&&Object.hasOwn(cellActions,action)){
   if(session(req).email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk mengedit atau berkomentar.',403);
