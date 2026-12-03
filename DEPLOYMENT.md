@@ -126,3 +126,9 @@ Website membaca/menulis langsung ke sheet personal. Sinkronisasi tim + Gmail + D
 - Apps Script quota: https://developers.google.com/apps-script/guides/services/quotas
 - Google Sheets API: https://developers.google.com/workspace/sheets/api/reference/rest
 - Google Calendar API: https://developers.google.com/workspace/calendar/api/v3/reference/events
+
+### Sinkronisasi langsung Gmail untuk PKS Monitoring
+
+Untuk memasang sinkronisasi PKS saja, jalankan `setupPksMail` satu kali dari editor Apps Script sebagai akun kerja PrimaKu. Izinkan Gmail, Google Drive, dan spreadsheet personal jika Google meminta persetujuan. Fungsi tersebut memasang pemicu 15 menit dan menjalankan pembacaan awal. Status dan jumlah thread/rekam yang diproses terlihat di tab `Sync Log`. Untuk menjalankan pembacaan manual, jalankan `syncPksMail`.
+
+Skrip mencatat pengajuan dan balasan PKS dari peserta yang dikonfigurasi, menyimpan PDF balasan di folder arsip, dan memperbarui `PKS Monitoring`. Tanda tangan tetap perlu diverifikasi, dan catatan manual dipertahankan.
