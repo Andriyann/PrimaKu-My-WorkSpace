@@ -24,9 +24,74 @@ function healthDoodle(page){
  const variant=healthArt[page]??([...page].reduce((sum,char)=>sum+char.codePointAt(0),0)%9);
  return h('span',{class:'health-doodle health-doodle-'+variant,'aria-hidden':'true'});
 }
+const printableViews=new Set(['dashboard','calendar','calendar-tasks','pks','rekap','notes','sync']);
+function pdfButton(title,getReport){
+ const button=btn('Ekspor PDF',async()=>{
+   if(document.querySelector('#print-report'))return;
+   button.disabled=true;
+   try{
+     const report=await getReport();
+     if(!report||!button.isConnected||document.querySelector('#print-report'))return;
+     const printed=div('print-report',h('h1',{},title),p('Diekspor '+dateText(today())+' · WIB','muted'),report.cloneNode(true));
+     printed.id='print-report';
+     printed.querySelectorAll('button').forEach(control=>{
+       const keep=control.matches('.column-filter')||control.closest('td')&&/^\d[\d.,]*$/.test(control.textContent.trim());
+       if(keep)control.replaceWith(control.textContent.trim().replace(/ [⌄▾]$/,''));
+       else control.remove();
+     });
+     printed.querySelectorAll('iframe,form,.toolbar,.pager,.spotify-player,.daily-greeting,details,.health-doodle,.heading,.presentation-top,.dashboard-clock,.print-ignore').forEach(node=>node.remove());
+     printed.querySelectorAll('th').forEach(header=>{
+       if(header.textContent.trim().toLowerCase()!=='aksi')return;
+       for(const row of header.closest('table').rows)row.cells[header.cellIndex]?.classList.add('print-ignore');
+     });
+     printed.querySelectorAll('table').forEach(grid=>{
+       const columns=[...grid.tHead?.rows[0]?.cells||[]];
+       if(columns.length<=9)return;
+       const keyCount=columns[1]?.textContent==='Total di sheet'?2:1;
+       const groups=[];
+       for(let first=keyCount;first<columns.length;first+=9-keyCount){
+         const indices=[...columns.keys()].filter(i=>i<keyCount||i>=first&&i<first+9-keyCount);
+         groups.push(div('print-table-part',table(indices.map(i=>columns[i].textContent),
+           [...grid.tBodies[0].rows].map(row=>indices.map(i=>row.cells[i]?.textContent||'')))));
+       }
+       grid.closest('.table-wrap').replaceWith(...groups);
+     });
+     const priorTitle=document.title;
+     document.title=title;
+     document.body.append(printed);
+     const cleanup=()=>{printed.remove();document.title=priorTitle;};
+     window.addEventListener('afterprint',cleanup,{once:true});
+     try{window.print();}catch(error){window.removeEventListener('afterprint',cleanup);cleanup();throw error;}
+   }catch(error){notify(error.message,true);}
+   finally{button.disabled=false;}
+ },'small');
+ return button;
+}
+async function exportTableRows(action,params){
+ const rows=[];
+ let columns,more=true;
+ for(let page=1;more;page++){
+   const data=await readTable(action,{...params,page});
+   if(action==='clinics'&&data.page!==page)throw new Error('Data terlalu besar untuk diekspor sekaligus. Persempit filter laporan.');
+   columns??=data.columns;
+   rows.push(...data.rows);
+   more=action==='clinics'?page*data.size<data.total&&data.rows.length>0:data.more;
+ }
+ if(!rows.length)return div('empty','Tidak ada baris yang cocok dengan filter aktif.');
+ const parts=[];
+ for(let first=1;first<columns.length||first===1;first+=7){
+   const indices=[0,...columns.slice(first,first+7).map((_,i)=>first+i)];
+   parts.push(div('print-table-part',
+     parts.length?h('h2',{},'Kolom '+(first+1)+'–'+Math.min(first+7,columns.length)):null,
+     table(['Baris',...indices.map(index=>columns[index])],
+       rows.map(({row,cells})=>[row,...indices.map(index=>cells[index]??'')]))));
+ }
+ return div('',p(number(rows.length)+' baris sesuai filter aktif','muted'),parts);
+}
 const heading=(title,sub,...actions)=>div('heading workspace-heading'+(view==='dashboard'?' dashboard-heading':''),
  div('heading-copy',div('',h('div',{class:'eyebrow'},'PRIMAKU / WORKSPACE'),h('h1',{},title),p(sub,'muted'))),
- div('heading-end',healthDoodle(view==='folders'?(activeMenu()||'folders'):view),div('row',actions)));
+ div('heading-end',healthDoodle(view==='folders'?(activeMenu()||'folders'):view),div('row',actions,
+   printableViews.has(view)?pdfButton(title,()=>document.querySelector('#content')):null)));
 function loading(){return div('loading',h('span',{class:'spinner'}),'  Memuat data Google…');}
 function errorBox(e,retry){return div('notice error',p(e.message||String(e)),btn('Coba lagi',retry,'small'));}
 function showModal(title,sub,form){modal.replaceChildren(div('modal-title',div('',h('h2',{},title),p(sub||'','muted')),btn('×',()=>modal.close(),'ghost')),form);modal.showModal();animatePage(modal);}
@@ -634,7 +699,8 @@ function renderSource(data){
  }
  return [
    btn('← Kembali ke folder',()=>navigate('folders'),'small'),
-   heading(item.name,data.title,addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
+   heading(item.name,data.title,pdfButton(item.name,()=>exportTableRows('linked-sheet',
+     {id:item.id,gid,q,participation,...filterParams(key),...getDates(key)})),addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
    data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,q,next)):null,
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
      item.id==='one-pp'?onePPReviewNotice(()=>reload()):null,
@@ -697,7 +763,7 @@ function acquisitionPeriodDashboard(){
      });
      paint(choices.value);
      holder.replaceChildren(div('toolbar',field('Tanggal acuan',date),field('Periode di sheet',choices),
-       btn('Muat ulang',load,'small')),results);
+       btn('Muat ulang',load,'small'),pdfButton('Dashboard Akuisisi',()=>results)),results);
    }catch(error){holder.replaceChildren(errorBox(error,load));}
  };
  if(!demo)void load();
@@ -1015,7 +1081,9 @@ function spotifyCard(){
  };
  if(!demo)void paint();
  else content.replaceChildren(openSpotify);
- return panel('Musik dulu, baru kerja 🎧','Putar lagu atau playlist untuk menemani kerja.',content,spotifyPlayer());
+ const card=panel('Musik dulu, baru kerja 🎧','Putar lagu atau playlist untuk menemani kerja.',content,spotifyPlayer());
+ card.classList.add('print-ignore');
+ return card;
 }
 const jakartaClock=new Intl.DateTimeFormat('en-GB',{
  timeZone:'Asia/Jakarta',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'
@@ -1092,7 +1160,7 @@ function renderDashboard(d){
  div('kpis',div('today-agenda-count',agendaCount(d.calendar,range)),div('today-task-count',todayTaskCount(d.googleTasks)),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sent PKS pada periode':'Sent PKS minggu ini',weekly?.sent==null?'—':number(weekly.sent),period),weekly?()=>openPksWeek(weekly,false):null),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sign PKS pada periode':'Sign PKS minggu ini',weekly?.signed==null?'—':number(weekly.signed),period),weekly?()=>openPksWeek(weekly,true):null)),
  teamAcquisition(d,retry)];
 }
-function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
+function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),pdfButton('Acquisition Overview',()=>document.querySelector('.presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){
  const search=input('q','Cari nama, alamat, PIC, atau isi kolom lain',clinicState.q);
  const stat=select('status',[{label:'Semua progress',value:''},...(d.progressOptions||d.statuses)],
@@ -1123,7 +1191,8 @@ function renderClinics(d){
  }
  const move=step=>{clinicState.page+=step;navigate('clinics');};
  return [
-   heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+   heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
+     pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
    d.progressChart?.length?panel('Progress Akuisisi BV',null,
      statusDonut(d.progressChart,stat.value,status=>{
