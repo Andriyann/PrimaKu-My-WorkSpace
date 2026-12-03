@@ -61,7 +61,12 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  const {email}=session(req);
  if(action==='spotify-search'&&method==='GET')return respond(res,200,await searchSpotify(req,res,email));
- if(action==='spotify-status'&&method==='GET')return respond(res,200,spotifyStatus(req,email));
+ if(action==='spotify-status'&&method==='GET'){
+  const status=spotifyStatus(req,email);
+  const jar=cookies(req);
+  if(!status.profile&&(jar.mw_spotify||jar.mw_spotify_search))disconnectSpotify(res);
+  return respond(res,200,status);
+ }
  if(action==='spotify-connect'&&method==='GET')return redirect(res,startSpotify(res,email));
  if(action==='spotify-callback'&&method==='GET')return redirect(res,await finishSpotify(req,res,email));
  if(action==='spotify-disconnect'&&method==='POST'){

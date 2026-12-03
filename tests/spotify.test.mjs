@@ -33,7 +33,7 @@ test('Spotify OAuth binds the callback to the workspace user and stores only pro
   const profileCookie=res['Set-Cookie'][1].split(';')[0];
   const encoded=profileCookie.split('=')[1].split('.')[0];
   const saved=JSON.parse(Buffer.from(encoded,'base64url').toString());
-  assert.deepEqual(Object.keys(saved).sort(),['email','exp','id','kind','name']);
+  assert.deepEqual(Object.keys(saved).sort(),['clientId','email','exp','id','kind','name']);
   const request={headers:{cookie:profileCookie}};
   assert.deepEqual(spotifyStatus(request,email).profile,{id:'spotify-user',name:'My Spotify'});
   assert.equal(spotifyStatus(request,'other@example.com').profile,null);
@@ -43,4 +43,9 @@ test('Spotify OAuth binds the callback to the workspace user and stores only pro
   assert.deepEqual(await searchSpotify(searchRequest,res,email),{
     items:[{uri:'spotify:track:abcdefghijklmnopqrstuv',name:'Jazz',detail:'Artist'}]
   });
+  process.env.SPOTIFY_CLIENT_ID='replacement-client';
+  assert.equal(spotifyStatus(request,email).profile,null);
+  await assert.rejects(searchSpotify(searchRequest,res,email),/Hubungkan ulang/);
+  delete process.env.SPOTIFY_CLIENT_ID;
+  assert.deepEqual(spotifyStatus(request,email),{configured:false,profile:null});
 });
