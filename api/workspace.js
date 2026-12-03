@@ -101,7 +101,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(!item)throw fail('Sumber tidak ditemukan',404);
   const page=Number(req.query.page||1);
   if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
-  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters,req.query.choiceColumn,req.query));
+  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters,req.query.choiceColumn,req.query,item.preferredTab));
  }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));

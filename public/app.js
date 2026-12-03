@@ -35,7 +35,7 @@ const menu=[
  ['dashboard','Dashboard','◈'],['acquisition','Akuisisi Task','▤'],
  ['support','CS Task','☑'],['notes','Personal Notes','✎'],['sync','Sync Center','↻']
 ];
-const acquisitionPages=[['clinics','Data Klinik'],['pks','Monitoring PKS'],['rekap','Arsip PKS']];
+const acquisitionPages=[['clinics','Data Klinik'],['pks','Monitoring PKS']];
 let folderItems=[],foldersLoaded=false;
 let profile={name:'',photo:'',icons:{}},accountEmail='';
 const defaultIcons={dashboard:'📊',acquisition:'📋',support:'🎧',notes:'📝',sync:'🔄'};
@@ -567,7 +567,8 @@ function renderFolders(data){
      item.fixed?null:btn('Pindahkan',()=>move(item),'small',{'aria-label':'Pindahkan '+item.name}),
      item.removable?btn('Hapus',()=>remove(item),'small ghost',{'aria-label':'Hapus '+item.name}):null));
  }
- const cards=items.filter(i=>i.parent===currentFolder).map(i=>{
+ const onePP=items.find(i=>i.id==='one-pp');
+ const cards=items.filter(i=>i.parent===currentFolder&&i.id!=='one-pp').map(i=>{
    if(i.kind==='folder')return fileActions(i,btn('▱  '+i.name,()=>open(i.id),'folder-card'));
    let url;
    try{url=new URL(i.url);}catch{return p(i.name);}
@@ -581,7 +582,8 @@ function renderFolders(data){
    return fileActions(i,h('a',{class:'btn folder-card',href:i.url,target:'_blank',rel:'noopener noreferrer'},label,' ↗'));
  });
  return [heading(title,'Sheet dan file pekerjaan',folder?.removable&&!folder.fixed&&folder.parent==='root'?btn('Pindahkan folder',()=>move(folder),'small'):null,folder?.removable?btn('Hapus folder',()=>remove(folder),'small ghost'):null,btn('+ Dokumen Google',()=>add('Tautkan Docs, Sheets, atau Slides','https://docs.google.com/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('Unggah file',upload),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
- currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')))):null,
+ currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')),
+   onePP?btn(onePP.name,()=>showSource(onePP),'folder-card'):null)):null,
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
 }
