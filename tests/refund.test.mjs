@@ -4,7 +4,7 @@ import {deliverRefund,finishRefundGmail,refundDocument,refundFields,refundMessag
 
 const entry={name:'Nama & Contoh',clinic:'Klinik Contoh',bookingCode:'BVP-001',email:'customer@example.com',account:'001234',bank:'Bank Contoh',
   holder:'Pemilik Rekening',reason:'Pesanan dibatalkan',amount:'125000',to:'staff@example.com',
-  subject:'Refund pelanggan',message:'Klinik Contoh\nDetail refund\n\nSignature CS'};
+  subject:'Refund pelanggan',message:'Klinik Contoh\nKode Booking: BVP-001\nDetail refund\n\nSignature CS'};
 
 function documentXml(buffer){
   for(let i=0;buffer.readUInt32LE(i)===0x04034b50;){
@@ -24,13 +24,23 @@ test('refund copies the form layout, escapes values, and preserves leading zeros
   assert.match(xml,/001234/);
   assert.match(xml,/Rp 125\.000/);
   assert.match(xml,/Alasan Cancel: Pesanan dibatalkan/);
-  assert.match(xml,/Kode Booking: BVP-001/);
+  assert.doesNotMatch(xml,/Kode Booking|BVP-001/);
   assert.match(xml,/Refund Klinik Contoh/);
   assert.match(xml,/VP of Business Development<\/w:t>(?:(?!<\/w:tc>).)*Indirawati P\. Nugraha/s);
   assert.match(xml,/PERMINTAAN REFUND BOOKING VACCINE/);
   assert.match(xml,/3 Desember 2026/);
   assert.match(xml,/Lampiran : 1/);
   assert.doesNotMatch(xml,/\{\{\w+\}\}/);
+});
+
+test('refund centers proof and signature in separate Word paragraphs',()=>{
+  const png={mime:'image/png',data:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFf4AAAAASUVORK5CYII=','base64')};
+  const xml=documentXml(refundDocument(refundFields(entry),true,new Date(),png,png));
+  const paragraphs=xml.match(/<w:p(?=[ >])[^>]*>.*?<\/w:p>/gs);
+  assert.match(paragraphs.find(p=>p.includes('rIdRefund101')),/<w:jc w:val="center"\/>/);
+  const evidence=paragraphs.find(p=>p.includes('rIdRefund102'));
+  assert.match(evidence,/<w:jc w:val="center"\/>/);
+  assert.doesNotMatch(evidence,/Alasan Cancel/);
 });
 
 test('refund email includes the filled Word form and user signature and rejects unsafe headers',()=>{
@@ -41,7 +51,8 @@ test('refund email includes the filled Word form and user signature and rejects 
   assert.match(Buffer.from(htmlPart,'base64').toString(),html);
   assert.match(mime,/Cc: indira@example\.com,\r\n fin@example\.com/);
   assert.match(mime,/filename="Form Refund PrimaKu\.docx"/);
-  assert.ok(mime.includes(Buffer.from(entry.message).toString('base64')));
+  const textPart=mime.split('Content-Type: text/plain; charset=UTF-8')[1].split('\r\n\r\n')[1].split('\r\n--')[0];
+  assert.equal(Buffer.from(textPart,'base64').toString(),entry.message);
   assert.throws(()=>refundMessage({...entry,to:'staff@example.com\nBcc: other@example.com'}),/baris baru|karakter/);
   assert.throws(()=>refundMessage({...entry,proof:{type:'image/png',data:Buffer.from('different type').toString('base64')}}),/tidak valid/);
 });
