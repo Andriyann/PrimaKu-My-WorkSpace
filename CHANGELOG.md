@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 23:23 WIB — Menambahkan generator PKS bernomor otomatis di Akuisisi Task dan draf serta riwayat refund terenkripsi di CS Task.
 - 2026-12-03 23:05 WIB — Menyesuaikan tata letak persetujuan form refund dengan PDF acuan dan menambahkan Kode Booking serta format email per klinik.
 - 2026-12-03 19:13 WIB — Mengisi nama Indirawati P. Nugraha pada kolom VP of Business Development di form refund.
 - 2026-12-03 19:07 WIB — Menambahkan sapaan sesuai waktu WIB dan penutup terima kasih pada template email refund.
