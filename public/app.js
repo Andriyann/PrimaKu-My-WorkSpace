@@ -350,11 +350,23 @@ setInterval(()=>{
  const content=document.querySelector('#content');
  if(content&&!content.querySelector('.loading'))void navigate(view,false);
 },15000);
+function workWindow(day=today()){
+ return {start:Date.parse(day+'T09:00:00+07:00'),end:Date.parse(day+'T17:00:00+07:00')};
+}
+function updateAfterHours(){
+ const banner=document.querySelector('#after-hours');
+ if(!banner)return;
+ const now=Date.now(),{start,end}=workWindow();
+ const message=now<start?'Kopinya dulu, kerja mulai jam 09.00 ☕':
+   now>=end?'Kerja mulu, istirahatnya kapan? Sheet-nya masih ada besok 😄':'';
+ banner.hidden=!message;
+ if(banner.textContent!==message)banner.textContent=message;
+}
 function shell(){app.replaceChildren(div('shell'+(menuPresentation?' menu-presentation':''),h('aside',{class:'sidebar'},div('brand',div('brand-icon','MW'),h('strong',{},'MY WORKSPACE')),div('',div('nav-label','WORKSPACE'),h('nav',{class:'nav',id:'workspace-nav','aria-label':'Menu utama'})),div('side-bottom',h('span',{class:'badge'},'ADMIN • PRIVATE'),p('Asia/Jakarta · WIB','muted'))),h('main',{class:'main'},h('header',{class:'topbar'},div('crumb',p('Personal workspace','muted'),h('strong',{},taskMenu().find(x=>x[0]===activeMenu())?.[1]||(view==='calendar'?'Google Calendar':'Workspace'))),div('top-actions',themeControl(),btn('↻ Refresh',()=>navigate(view),'small'),
  btn(menuPresentation?'Keluar presentasi':'Presentasikan menu ini',toggleMenuPresentation,'small'),
  btn('Mode meeting',()=>navigate('presentation'),'small'),
  menuPresentation?null:btn('Guest link',guestLink,'small'),
- h('div',{id:'profile-control'},menuPresentation?null:profileControl()),menuPresentation?null:btn('Keluar',logout,'small ghost'))),h('section',{class:'content',id:'content'},loading()))));paintMenu();}
+ h('div',{id:'profile-control'},menuPresentation?null:profileControl()),menuPresentation?null:btn('Keluar',logout,'small ghost'))),menuPresentation?null:h('div',{id:'after-hours',class:'notice after-hours print-ignore',role:'status',hidden:true}),h('section',{class:'content',id:'content'},loading()))));paintMenu();updateAfterHours();}
 async function logout(){try{await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
 async function guestLink(){try{const r=await api('guest-link',{},true);let inp=input('guest','',r.url);inp.readOnly=true;inp.classList.add('copyfield');showModal('Bagikan guest mode','Link read-only berlaku maksimal 2 jam dan hanya menampilkan ringkasan anonim.',div('',inp,div('form-footer',btn('Salin link',async()=>{try{await navigator.clipboard.writeText(r.url);notify('Link guest disalin.');}catch{inp.select();notify('Salin link yang dipilih secara manual.');}},'primary'))));}catch(e){notify(e.message,true);}}
 function login(message=''){app.replaceChildren(div('login',div('login-card',div('login-art',div('brand-icon','MW'),healthDoodle('login')),div('',h('div',{class:'eyebrow'},'MY SISTEM GUEH'),h('h1',{},'MY WORKSPACE'),p('Aplikasi ini dibuat karena saya ribet kalo pake sheet.','muted')),message?div('notice error',message):null,h('a',{class:'btn primary',href:'/api/workspace?action=login'},'Masuk dengan Google'),div('rule',h('h3',{},'Akses terbatas'),p('Tamu menggunakan link presentasi dari admin.','muted')))));}
@@ -1225,10 +1237,14 @@ function tickDashboardClock(){
  if(!clockNodes?.card.isConnected)return;
  const day=today(),now=Date.now();
  const start=Date.parse(day+'T00:00:00+07:00'),end=start+86400000;
- const {time,progress,remaining,next,totals}=clockNodes;
+ const {time,progress,remaining,next,totals,work}=clockNodes;
  time.textContent=jakartaClock.format(now)+' WIB';
  progress.value=now-start;
  remaining.textContent=clockDuration(end-now)+' tersisa hari ini';
+ const shift=workWindow(day);
+ work.textContent=now<shift.start?'Mulai kerja dalam '+clockDuration(shift.start-now):
+   now<shift.end?'Sisa jam kerja '+clockDuration(shift.end-now):'Jam kerja hari ini selesai.';
+
  const model=clockModel?.day===day?clockModel:null;
  const events=model?.events?.rows?.filter(event=>event.start?.includes('T'))||[];
  const upcoming=events.find(event=>Date.parse(event.start)>now);
@@ -1260,15 +1276,17 @@ async function refreshDashboardClock(range,events,tasks){
 }
 function dashboardClock(range,events,tasks){
  const time=h('time',{class:'dashboard-clock-time'},jakartaClock.format(Date.now())+' WIB');
- const remaining=p('','muted'),next=p(''),totals=p('','muted');
+ const remaining=p('','muted'),next=p(''),totals=p('','muted'),work=p('');
  const progress=h('progress',{max:86400000,'aria-label':'Waktu yang sudah berlalu hari ini'});
- const card=panel('Jam kerja WIB',null,div('dashboard-clock',time,progress,remaining,next,totals));
- clockNodes={card,time,progress,remaining,next,totals};
+ const card=panel('Jam kerja WIB','09.00–17.00 WIB',div('dashboard-clock',time,work,progress,remaining,next,totals));
+ clockNodes={card,time,progress,remaining,next,totals,work};
  void refreshDashboardClock(range,events,tasks);
  queueMicrotask(tickDashboardClock);
  return card;
 }
 setInterval(tickDashboardClock,1000);
+setInterval(updateAfterHours,10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateAfterHours();});
 function renderDashboard(d){
  const day=today(),range=dashboardDates();
  const isToday=range.from===day&&range.to===day;

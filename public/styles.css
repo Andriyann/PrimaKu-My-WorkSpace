@@ -201,3 +201,5 @@ button.vertical-bar:hover { background: var(--bg); }
 .notes-month { margin-top: 24px; }
 .notes-day { margin-top: 14px; }
 .notes-day h4 { margin: 0 0 6px; color: var(--muted); }
+
+.after-hours:not([hidden]) { margin: 14px 24px 0; font-size: 14px; font-weight: 600; }
