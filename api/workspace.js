@@ -1,3 +1,4 @@
+import {createRefundDraft,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
 import {acquisitionClinicMatcher} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
@@ -41,6 +42,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return redirect(res,'https://accounts.google.com/o/oauth2/v2/auth?'+q);
  }
  if(action==='callback'&&method==='GET'){
+  if(typeof req.query.state==='string'&&req.query.state.startsWith('refund_'))return redirect(res,await finishRefundGmail(req,res));
   const c=cfg();
   const ctx=verify(cookies(req).mw_oauth,'oauth');
   if(!ctx||ctx.state!==req.query.state||typeof req.query.code!=='string')return redirect(res,'/?auth=denied');
@@ -55,7 +57,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return redirect(res,'/');
  }
  if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session'},ttl),ttl));return respond(res,200,{ok:true});}
- if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0)]);return respond(res,200,{ok:true});}
+ if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0),...refundGmailLogout()]);return respond(res,200,{ok:true});}
  if(action==='presentation'&&method==='GET'){
   if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);
   const {summary,weekly,sentTotal,signedTotal}=await readTeamOverview();
@@ -63,6 +65,14 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  const {email}=session(req);
+ if(['refund-gmail','refund-status','refund-document','refund-draft','refund-email'].includes(action)){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menyiapkan refund.',403);
+  if(action==='refund-gmail'&&method==='GET')return redirect(res,startRefundGmail(res));
+  if(action==='refund-status'&&method==='GET')return respond(res,200,{connected:refundGmailConnected(req)});
+  if(action==='refund-document'&&method==='POST')return respond(res,200,refundDownload(body(req)));
+  if(action==='refund-email'&&method==='POST')return respond(res,200,{name:'Draft Refund PrimaKu.eml',mime:'message/rfc822',data:Buffer.from(refundMessage(body(req)),'base64url').toString('base64')});
+  if(action==='refund-draft'&&method==='POST')return respond(res,201,await createRefundDraft(req,body(req)));
+ }
  if(action==='spotify-search'&&method==='GET')return respond(res,200,await searchSpotify(req,res,email));
  if(action==='spotify-status'&&method==='GET'){
   const status=spotifyStatus(req,email);

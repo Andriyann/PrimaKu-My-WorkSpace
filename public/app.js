@@ -152,6 +152,7 @@ function openTask(id){
 }
 function activeMenu(){
  if(acquisitionPages.some(([id])=>id===view))return 'acquisition';
+ if(view==='refund')return 'support';
  if(!['folders','linked-sheet'].includes(view))return view;
  let id=currentFolder;
  let parent=folderItems.find(i=>i.id===id)?.parent;
@@ -540,7 +541,7 @@ function openAcquisitionMetric(metric,period){
 function clickableKpi(card,action){
  return action?h('button',{class:'kpi-drill',type:'button',onclick:action},card):card;
 }
-const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','presentation']);
+const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','refund','presentation']);
 function recordWorkspaceView(next){
  if(role!=='admin'||!workspaceViews.has(next))return;
  const route={page:next,account:accountEmail};
@@ -567,7 +568,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));if(menuPresentation){
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':data=await api('refund-status');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));if(menuPresentation){
  const summary=menuPresentationSummary(next,data);
  if(summary)el.querySelector('.heading')?.after(summary);
  presentationRefresh=Date.now();
@@ -1114,6 +1115,8 @@ function renderFolders(data){
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')),
    onePP?btn(onePP.name,()=>showSource(onePP),'folder-card'):null)):null,
  currentFolder==='acquisition'&&!demo?acquisitionPeriodDashboard():null,
+ currentFolder==='support'&&!menuPresentation&&!demo?panel('Refund',null,
+   btn('Buka alat refund',()=>navigate('refund'),'primary')):null,
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
 }
@@ -1632,6 +1635,118 @@ function newEvent(task=null){
      },4500);
    },'Buat jadwal'));
 }
+const refundNote='Note: mohon bantuannya untuk disertakan screenshot bukti pembayaran transaksi yang bersangkutan Untuk pengajuan refund akan diproses pada hari operasional dengan lama proses pengiriman kurang lebih 5-7 hari kerja yaa, MomDad. Akan kita informasikan kembali apabila proses sudah berlanjut dan sudah selesai terkirim ya MomDad🙏';
+function downloadRefundFile(file){
+ const bytes=Uint8Array.from(atob(file.data),char=>char.charCodeAt(0));
+ const url=URL.createObjectURL(new Blob([bytes],{type:file.mime}));
+ const download=h('a',{href:url,download:file.name});
+ document.body.append(download);
+ download.click();
+ download.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function renderRefund(data){
+ const signatureKey='mw-refund-signature:'+accountEmail;
+ const signature=textArea('signature',localStorage.getItem(signatureKey)||'','Nama, jabatan, dan kontak sesuai signature kamu');
+ signature.maxLength=1000;
+ const controls=[
+   ['name','Nama Lengkap','text',true,200],['email','Email pelanggan','email',true,200],
+   ['account','No. Rekening','text',true,70],['bank','Bank','text',true,100],
+   ['holder','Atas Nama','text',true,200],['amount','Nominal (Rp)','text',true,15],
+   ['nik','No. NIK','text',false,40],['npwp','NPWP','text',false,40],
+   ['reference','Nomor formulir','text',false,100]
+ ].map(([key,label,type,required,length])=>{
+   const control=input(key,'','',type);
+   control.required=required;
+   control.maxLength=length;
+   control.setAttribute('aria-label',label);
+   if(key==='amount'){
+     control.inputMode='numeric';
+     control.pattern='[0-9]{1,15}';
+     control.placeholder='Angka tanpa titik';
+   }
+   return field(label,control);
+ });
+ const reason=textArea('reason');
+ reason.required=true;
+ reason.maxLength=1200;
+ const proof=h('input',{type:'file',accept:'image/png,image/jpeg,application/pdf'});
+ const recipient=input('to','Email penerima draft','','email');
+ recipient.maxLength=200;
+ const subject=input('subject','','Pengajuan Refund');
+ subject.maxLength=180;
+ const message=textArea('message');
+ message.maxLength=6000;
+ message.rows=12;
+ let edited=false;
+ const actions=div('row');
+ const links=div('row');
+ const form=h('form',{},
+   div('form-grid',controls,field('Alasan Cancel',reason,true),field('Bukti pembayaran (PNG, JPG, atau PDF, maks. 2 MB)',proof,true)),
+   h('h3',{},'Draft email'),
+   div('form-grid',field('Kepada',recipient),field('Subjek',subject),field('Isi email',message,true)),actions,links);
+ function updateMessage(force=false){
+   if(edited&&!force)return;
+   const values=formVals(form);
+   message.value=[
+     'Nama Lengkap : '+values.name,'Email : '+values.email,'No. Rekening : '+values.account,
+     'Bank : '+values.bank,'Atas Nama : '+values.holder,'Alasan Cancel : '+values.reason,'',
+     refundNote,signature.value?'\n'+signature.value:''
+   ].join('\n').trimEnd();
+   edited=false;
+ }
+ form.addEventListener('input',event=>{if(event.target===message)edited=true;else updateMessage();});
+ signature.addEventListener('input',()=>updateMessage());
+ form.addEventListener('submit',event=>event.preventDefault());
+ updateMessage();
+ function generate(label,action,isEmail,saveDraft=false){
+   let button;
+   button=btn(label,async()=>{
+     if(!form.reportValidity())return;
+     if(isEmail&&(!recipient.value.trim()||!subject.value.trim()||!message.value.trim())){
+       notify('Isi email tujuan, subjek, dan isi draft.',true);
+       return;
+     }
+     button.disabled=true;
+     try{
+       const payload=formVals(form);
+       const file=proof.files[0];
+       if(file){
+         if(file.size>2000000)throw new Error('Bukti pembayaran maksimal 2 MB.');
+         const encoded=await new Promise((resolve,reject)=>{
+           const reader=new FileReader();
+           reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+           reader.onerror=()=>reject(new Error('Bukti pembayaran gagal dibaca.'));
+           reader.readAsDataURL(file);
+         });
+         payload.proof={type:file.type,data:encoded};
+       }
+       const result=await api(action,payload,true);
+       if(saveDraft){
+         links.replaceChildren(p('Draft tersimpan di Gmail.'),link('Buka Drafts Gmail ↗',result.url,'btn small'));
+         notify('Draft refund siap diperiksa di Gmail.');
+       }else downloadRefundFile(result);
+     }catch(error){notify(error.message,true);}
+     finally{button.disabled=false;}
+   },saveDraft?'primary':'small');
+   return button;
+ }
+ actions.append(generate('Unduh form Word','refund-document',false),
+   generate('Unduh draft email','refund-email',true),
+   btn('Isi ulang template email',()=>updateMessage(true),'small'),
+   data.connected?generate('Buat draft Gmail','refund-draft',true,true):
+     h('a',{class:'btn primary',href:'/api/workspace?action=refund-gmail'},'Hubungkan Gmail'));
+ return [btn('← CS Task',()=>openTask('support'),'small'),
+   heading('Pengajuan Refund','CS Task · Form Refund Booking Vaccine'),
+   panel('Data dan draft refund',data.connected?'Gmail akun kerja terhubung.':'Hubungkan Gmail sebelum mengisi jika ingin menyimpan langsung ke Drafts.',
+     link('Lihat template Google Docs ↗','https://docs.google.com/document/d/1Ft9c_KYxRj3hrfAQFX2gJvmPTlBfUYM9/edit','btn small'),
+     form),
+   panel('Signature email','Disimpan di browser ini untuk akun Workspace kamu.',
+     field('Signature',signature),btn('Simpan signature',()=>{
+       localStorage.setItem(signatureKey,signature.value.trim());
+       notify('Signature disimpan.');
+     },'small'))];
+}
 function renderNotes(d){
  const rows=d.error?[]:filterByDate(d.rows,getDates('notes'),row=>row[0]);
  const monthName=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
@@ -1680,7 +1795,10 @@ function newNote(){
  }));
 }
 function renderSync(d){const range=getDates('sync');return [heading('Sync Center','Riwayat dan konflik sinkronisasi Google Apps Script'),localDateControls('sync'),div('notice','Status di sini berasal dari log aktual. Jika belum ada log Apps Script sukses, jangan anggap sinkronisasi dua arah sudah aktif. Periksa Panduan di spreadsheet dan petunjuk pemasangan di ZIP.'),panel('Sync Log','Eksekusi terbaru (maks. 100)',table(['Tanggal','Aktivitas','Status','Catatan'],filterByDate(d.logs,range,row=>row[0]).map(r=>[String(r[0]??''),r[1]||'',badge(r[2]),r[3]||'']))),panel('Sync Conflict','Data ambigu atau perubahan bertabrakan tidak ditimpa otomatis.',table(['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],filterByDate(d.conflicts,range,row=>row[0]).map(r=>r.slice(0,7).map(v=>String(v??''))))),panel('Sumber data','Buka spreadsheet untuk melakukan review.',div('links',link('Workspace personal ↗','https://docs.google.com/spreadsheets/d/1l_EiRmhEIGGXGk8qbMtMzfTyW9opSUi0zxKIB4Mm5Mg/edit','btn'),link('Spreadsheet tim ↗','https://docs.google.com/spreadsheets/d/1I3qwpHDPSmXOFkb4FnHmBvNiAr6pxcJzD-hZIjV5kis/edit','btn')))];}
-(async()=>{try{let fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('guest')){const token=fragment.get('guest');await api('guest-redeem',{token},true);history.replaceState({},'',location.pathname+location.search);}const s=await api('session');role=s.role;const spotify=new URLSearchParams(location.search).get('spotify');if(spotify&&role==='admin'){
+(async()=>{try{let fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('guest')){const token=fragment.get('guest');await api('guest-redeem',{token},true);history.replaceState({},'',location.pathname+location.search);}const s=await api('session');role=s.role;const refund=new URLSearchParams(location.search).get('refund');if(refund&&role==='admin'){
+ const url=new URL(location.href);url.searchParams.delete('refund');history.replaceState(history.state,'',url);
+ notify(refund==='connected'?'Gmail terhubung untuk membuat draft refund.':'Izin Gmail belum diberikan. Kamu tetap bisa mengunduh form dan draft.',refund!=='connected');
+ }const spotify=new URLSearchParams(location.search).get('spotify');if(spotify&&role==='admin'){
  const url=new URL(location.href);url.searchParams.delete('spotify');history.replaceState(history.state,'',url);
  notify(spotify==='connected'?'Akun Spotify terhubung.':'Spotify belum terhubung. Coba hubungkan kembali.',spotify!=='connected');
- }accountEmail=s.email||'';demo=Boolean(s.demo);if(role==='admin'){void api('profile').then(data=>{profile=data;document.querySelector('#profile-control')?.replaceChildren(profileControl());paintMenu();}).catch(()=>{});void api('folders').then(data=>{folderItems=data.items||[];foldersLoaded=true;paintMenu();}).catch(()=>{});await (history.state?.workspace?.account===accountEmail?restoreWorkspaceView(history.state):navigate('dashboard'));}else if(role==='guest')await navigate('presentation');else login(new URLSearchParams(location.search).has('auth')?'Akun Google tidak diizinkan atau proses login dibatalkan.':'');}catch(e){login(e.message);}})();
+ }accountEmail=s.email||'';demo=Boolean(s.demo);if(role==='admin'){void api('profile').then(data=>{profile=data;document.querySelector('#profile-control')?.replaceChildren(profileControl());paintMenu();}).catch(()=>{});void api('folders').then(data=>{folderItems=data.items||[];foldersLoaded=true;paintMenu();}).catch(()=>{});await (refund?navigate('refund'):history.state?.workspace?.account===accountEmail?restoreWorkspaceView(history.state):navigate('dashboard'));}else if(role==='guest')await navigate('presentation');else login(new URLSearchParams(location.search).has('auth')?'Akun Google tidak diizinkan atau proses login dibatalkan.':'');}catch(e){login(e.message);}})();
