@@ -100,6 +100,16 @@
 .guest-results .btn{justify-content:flex-start;text-align:left;white-space:normal}
 .guest-person{display:grid;min-width:0;overflow-wrap:anywhere}
 
+.dashboard-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 16px;
+}
+.dashboard-intro > * { min-width: 0; }
+@media (max-width: 1000px) {
+  .dashboard-intro { grid-template-columns: minmax(0, 1fr); }
+}
 .spotify-player { display: grid; gap: 12px; margin-top: 14px; }
 .spotify-player .toolbar .input { flex: 1 1 240px; }
 .spotify-player .toolbar { margin: 0; }

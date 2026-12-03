@@ -791,8 +791,7 @@ function renderDashboard(d){
  periodDay.addEventListener('change',()=>{pksPeriodDay=periodDay.value;navigate('dashboard');});
  const period=weekly?dateText(weekly.start)+' – '+dateText(weekly.end):'Periode belum tersedia di sheet tim';
  return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
- dashboardGreeting(),
- spotifyCard(),
+ div('dashboard-intro',dashboardGreeting(),spotifyCard()),
  div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
  panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
  panel('Rentang data Dashboard','Pilih satu tanggal untuk melihat periode PKS yang memuat tanggal tersebut di sheet tim.',
