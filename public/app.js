@@ -1407,7 +1407,12 @@ function renderDashboard(d){
  periodDay.setAttribute('aria-label','Tanggal dalam periode PKS');
  periodDay.addEventListener('change',()=>{pksPeriodDay=periodDay.value;navigate('dashboard');});
  const period=weekly?dateText(weekly.start)+' – '+dateText(weekly.end):'Periode belum tersedia di sheet tim';
- return [heading('Dashboard kerja',dateText(day)+' · WIB',h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
+ const shortcuts=canEditSheets()?[
+   btn('Buat PKS',()=>navigate('pks-automation')),
+   btn('Buat Refund',()=>navigate('refund'))
+ ]:[];
+ return [heading('Dashboard kerja',dateText(day)+' · WIB',...shortcuts,
+   h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
  div('dashboard-intro',div('dashboard-intro-stack',dashboardGreeting(),dashboardClock(range,d.calendar,d.googleTasks)),spotifyCard()),
  div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
  panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
