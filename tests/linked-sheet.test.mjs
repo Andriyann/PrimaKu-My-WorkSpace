@@ -21,3 +21,22 @@ test('linked sheet searches the entire tab before paginating and preserves sourc
   assert.equal(result.total,1);
   assert.equal(result.more,false);
 });
+
+test('One PP participation counts both groups before filtering and includes rows beyond the first page',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>{
+    const path=decodeURIComponent(new URL(url).pathname);
+    if(path.endsWith('A1:C10'))return Response.json({values:[['StoreName','ClinicCode','Join One Price']]});
+    if(path.endsWith('A2:C60'))return Response.json({values:[
+      ...Array.from({length:43},(_,i)=>['Klinik '+i,'CLIN-'+i,'Yes']),
+      ['Klinik Tidak Ikut','CLIN-ABC','No'],
+      ['Klinik Menunggu','CLIN-XYZ','']
+    ]});
+    assert.ok(!path.includes('/values/'));
+    return Response.json({sheets:[{properties:{title:'Konfirmasi List One Price',sheetId:1,gridProperties:{rowCount:60,columnCount:3}}}]});
+  });
+  const result=await previewLinked('https://docs.google.com/spreadsheets/d/source/edit',1,'1',undefined,undefined,
+    {participation:'notJoined'},'Konfirmasi List One Price');
+  assert.deepEqual(result.participation,{joined:43,notJoined:1,unspecified:1});
+  assert.deepEqual(result.rows,[{row:45,cells:['Klinik Tidak Ikut','CLIN-ABC','No']}]);
+  assert.equal(result.total,1);
+});

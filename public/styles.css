@@ -121,3 +121,8 @@
 .dashboard-clock progress { width: 100%; accent-color: var(--accent); }
 .dashboard-clock p { margin: 0; }
 .dashboard-clock p:empty { display: none; }
+
+.one-pp-chart-bar { width: 100%; display: grid; gap: 8px; text-align: left; }
+.one-pp-chart-bar[aria-pressed="true"] { border: 2px solid currentColor; }
+.one-pp-chart-bar.notJoined progress::-webkit-progress-value { background: #c17b3f; }
+.one-pp-chart-bar.notJoined progress::-moz-progress-bar { background: #c17b3f; }

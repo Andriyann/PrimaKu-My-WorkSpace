@@ -286,7 +286,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q}=sourceView;data=await api('linked-sheet',{id:item.id,page,...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await api('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));animatePage(el);}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;data=await api('linked-sheet',{id:item.id,page,...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await api('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));animatePage(el);}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
 let currentFolder='root';
 const tableFilters=new Map();
 const sourceFilterKey=(item,gid)=>'sheet:'+item.id+':'+(gid??'default');
@@ -353,8 +353,8 @@ function resetFilters(key,reload){
  },'small'):null;
 }
 let sourceView;
-function showSource(item,page=1,gid,q=''){
- sourceView={item,page,gid,q};
+function showSource(item,page=1,gid,q='',participation=''){
+ sourceView={item,page,gid,q,participation};
  return navigate('linked-sheet');
 }
 const canEditSheets=()=>!demo&&accountEmail==='andrian.wicaksono@primaku.com';
@@ -507,6 +507,20 @@ function onePPReviewNotice(refreshTable){
  if(!demo)void refresh();
  return holder;
 }
+function onePPChart(counts,active,onChange){
+ const max=Math.max(1,counts.joined+counts.notJoined);
+ const series=[['joined','Ikut One PP'],['notJoined','Tidak ikut One PP']];
+ return panel('Partisipasi One PP','Status dari Join One Price',
+   div('chart',series.map(([key,label])=>h('button',{
+     class:'btn bar-row one-pp-chart-bar '+key,type:'button',
+     'aria-pressed':active===key,'aria-label':label+' · '+number(counts[key])+' klinik',
+     onclick:()=>onChange(active===key?'':key)
+   },div('label',h('span',{},label),h('strong',{},number(counts[key]))),
+     h('progress',{value:counts[key],max,'aria-hidden':'true'})))),
+   counts.unspecified?p(number(counts.unspecified)+' klinik belum memiliki status Ya atau Tidak.','muted'):null,
+   active?div('row',p('Filter aktif · '+series.find(([key])=>key===active)?.[1],'muted'),
+     btn('Hapus filter One PP',()=>onChange(''),'small')):null);
+}
 function renderSource(data){
  if(sourceView.gid==null){
    sourceView.gid=String(data.gid);
@@ -516,19 +530,19 @@ function renderSource(data){
      history.replaceState({workspace:{...route,source:sourceView,key}},'');
    }
  }
- const {item,page,gid,q=''}=sourceView;
+ const {item,page,gid,q='',participation=''}=sourceView;
  const key=sourceFilterKey(item,gid);
- const reload=(nextPage=page)=>showSource(item,nextPage,gid,q);
+ const reload=(nextPage=page)=>showSource(item,nextPage,gid,q,participation);
  const refilter=()=>reload(1);
  const search=input('q','Cari nama klinik, ClinicCode, AE, atau isi kolom lain',q,'search');
  search.setAttribute('aria-label','Cari di List Klinik One PP');
  search.maxLength=150;
  const searchForm=h('form',{class:'toolbar'},div('search',search),
    h('button',{type:'submit',class:'btn primary'},'Cari'),
-   q?btn('Hapus pencarian',()=>showSource(item,1,gid),'small'):null);
+   q?btn('Hapus pencarian',()=>showSource(item,1,gid,'',participation),'small'):null);
  searchForm.addEventListener('submit',event=>{
    event.preventDefault();
-   void showSource(item,1,gid,search.value.trim());
+   void showSource(item,1,gid,search.value.trim(),participation);
  });
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
  tabs.setAttribute('aria-label','Tab spreadsheet');
@@ -545,6 +559,7 @@ function renderSource(data){
  return [
    btn('← Kembali ke folder',()=>navigate('folders'),'small'),
    heading(item.name,data.title,addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
+   data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,q,next)):null,
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
      item.id==='one-pp'?onePPReviewNotice(()=>reload()):null,
      item.id==='one-pp'?searchForm:null,
