@@ -1508,13 +1508,52 @@ function newEvent(task=null){
    },'Buat jadwal'));
 }
 function renderNotes(d){
- const open=h('a',{class:'btn',href:'https://keep.google.com/',target:'_blank',rel:'noopener'},'Buka Google Keep');
  const rows=d.error?[]:filterByDate(d.rows,getDates('notes'),row=>row[0]);
- const date=new Intl.DateTimeFormat('id-ID',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Jakarta'});
- return [heading('Personal Notes','Google Keep · akun kerja PrimaKu',open,d.error?null:btn('+ Catatan',newNote,'primary')),
- d.error?errorBox(d.error,()=>navigate('notes')):panel('Catatan','Urutan tanggal dibuat · WIB',localDateControls('notes'),rows.length?div('note-grid',rows.map(([created,title,text])=>div('note',h('small',{},date.format(new Date(created))),h('strong',{},title),h('p',{class:'note-text'},text)))):div('empty','Belum ada catatan di Google Keep.'))];
+ const monthName=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
+ const dayName=new Intl.DateTimeFormat('id-ID',{dateStyle:'long',timeZone:'Asia/Jakarta'});
+ const time=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
+ const search=input('note-search','Cari judul atau isi catatan','','search');
+ search.setAttribute('aria-label','Cari catatan');
+ const results=div('');
+ const paint=()=>{
+   const query=search.value.trim().toLowerCase();
+   const months=new Map();
+   for(const [created,title,text] of rows){
+     if(query&&![title,text].some(value=>String(value).toLowerCase().includes(query)))continue;
+     const date=new Date(created);
+     if(!Number.isFinite(+date))continue;
+     const month=monthName.format(date),day=dayName.format(date);
+     if(!months.has(month))months.set(month,new Map());
+     const days=months.get(month);
+     if(!days.has(day))days.set(day,[]);
+     days.get(day).push(div('note',h('small',{},time.format(date)+' WIB'),h('strong',{},title),h('p',{class:'note-text'},text)));
+   }
+   results.replaceChildren(...(months.size?[...months].map(([month,days])=>h('section',{class:'notes-month'},
+     h('h3',{},month),[...days].map(([day,notes])=>div('notes-day',h('h4',{},day),div('note-grid',notes))))):
+     [div('empty',query?'Catatan tidak ditemukan.':d.url?'Belum ada catatan pada rentang ini.':'Catatan pertama akan membuat dokumen Personal Notes PrimaKu.')]));
+ };
+ search.addEventListener('input',paint);
+ paint();
+ return [heading('Personal Notes','Google Docs · akun kerja PrimaKu',
+   d.url?link('Buka Google Docs ↗',d.url,'btn'):null,
+   d.error||menuPresentation?null:btn('+ Catatan',newNote,'primary')),
+   d.error?errorBox(d.error,()=>navigate('notes')):panel('Catatan','Dikelompokkan per bulan dan tanggal · WIB',
+     localDateControls('notes'),search,results)];
 }
-function newNote(){let f=h('form',{},div('form-grid',field('Topik',input('topic','Topik catatan'),true),field('Catatan',textArea('note'),true)));showModal('Catatan pribadi','Tidak dikirim ke spreadsheet tim.',submitForm(f,async v=>{await api('note-create',v,true);notify('Catatan disimpan.');await navigate('notes');}));}
+function newNote(){
+ const topic=input('topic','Topik catatan');
+ const note=textArea('note');
+ topic.required=true;
+ topic.maxLength=200;
+ note.required=true;
+ note.maxLength=4000;
+ const form=h('form',{},div('form-grid',field('Topik',topic,true),field('Catatan',note,true)));
+ showModal('Catatan pribadi','Disimpan di Google Docs pada bagian tanggal hari ini.',submitForm(form,async values=>{
+   await api('note-create',values,true);
+   notify('Catatan disimpan di Google Docs.');
+   await navigate('notes');
+ }));
+}
 function renderSync(d){const range=getDates('sync');return [heading('Sync Center','Riwayat dan konflik sinkronisasi Google Apps Script'),localDateControls('sync'),div('notice','Status di sini berasal dari log aktual. Jika belum ada log Apps Script sukses, jangan anggap sinkronisasi dua arah sudah aktif. Periksa Panduan di spreadsheet dan petunjuk pemasangan di ZIP.'),panel('Sync Log','Eksekusi terbaru (maks. 100)',table(['Tanggal','Aktivitas','Status','Catatan'],filterByDate(d.logs,range,row=>row[0]).map(r=>[String(r[0]??''),r[1]||'',badge(r[2]),r[3]||'']))),panel('Sync Conflict','Data ambigu atau perubahan bertabrakan tidak ditimpa otomatis.',table(['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],filterByDate(d.conflicts,range,row=>row[0]).map(r=>r.slice(0,7).map(v=>String(v??''))))),panel('Sumber data','Buka spreadsheet untuk melakukan review.',div('links',link('Workspace personal ↗','https://docs.google.com/spreadsheets/d/1l_EiRmhEIGGXGk8qbMtMzfTyW9opSUi0zxKIB4Mm5Mg/edit','btn'),link('Spreadsheet tim ↗','https://docs.google.com/spreadsheets/d/1I3qwpHDPSmXOFkb4FnHmBvNiAr6pxcJzD-hZIjV5kis/edit','btn')))];}
 (async()=>{try{let fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('guest')){const token=fragment.get('guest');await api('guest-redeem',{token},true);history.replaceState({},'',location.pathname+location.search);}const s=await api('session');role=s.role;const spotify=new URLSearchParams(location.search).get('spotify');if(spotify&&role==='admin'){
  const url=new URL(location.href);url.searchParams.delete('spotify');history.replaceState(history.state,'',url);

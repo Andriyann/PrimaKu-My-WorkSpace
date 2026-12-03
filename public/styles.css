@@ -197,3 +197,7 @@ button.vertical-bar:hover { background: var(--bg); }
   .print-report .vertical-chart { overflow: visible; break-inside: avoid; print-color-adjust: exact; }
   .print-report .vertical-bar { flex-basis: 0; }
 }
+
+.notes-month { margin-top: 24px; }
+.notes-day { margin-top: 14px; }
+.notes-day h4 { margin: 0 0 6px; color: var(--muted); }

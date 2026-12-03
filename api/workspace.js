@@ -8,7 +8,7 @@ import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
 import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
-import {listNotes,createNote} from '../lib/keep.js';
+import {listNotes,createNote} from '../lib/notes-doc.js';
 import {previewLinked} from '../lib/linked-sheet.js';
 import {createGoogleTask,completeGoogleTask,tasksForDay} from '../lib/calendar-tasks.js';
 import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/folders.js';
@@ -201,12 +201,15 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}
  if(action==='pks'&&method==='GET'){const rows=await tabRows(tabs.pks,'A1:K');return respond(res,200,{rows:rows.slice(1).map((r,i)=>({row:i+2,name:r[0]||'',submitted:displayDate(r[1])||r[1]||'',returned:displayDate(r[2])||r[2]||'',status:r[3]||'',age:r[4]??'',pdf:textLink(r[5]),submission:textLink(r[6]),reply:textLink(r[7]),verification:r[8]||'',note:r[9]||'',filename:r[10]||''})).filter(r=>r.name)});}
  if(action==='pks-update'&&method==='POST'){const b=body(req),n=Number(b.row);if(!Number.isInteger(n)||n<2||n>50000)throw fail('Baris tidak valid');const r=(await tabRows(tabs.pks,`A${n}:K${n}`))[0]||[];if(r[0]!==b.name||!equal(r[8],b.expectedVerification)||!equal(r[9],b.expectedNote))throw fail('Data berubah. Muat ulang.',409);const status=clean(b.verification,100);if(!['Belum diverifikasi','Terverifikasi','Perlu review'].includes(status))throw fail('Status verifikasi tidak valid');if(status==='Terverifikasi'&&!r[5])throw fail('Dokumen belum tersedia');const updates=[[`I${n}`,status],[`J${n}`,clean(b.note,2000)]];if(status==='Terverifikasi'&&['RETURNED','SIGNED VERIFIED'].includes(r[3]))updates.push([`D${n}`,'SIGNED VERIFIED']);else if(r[3]==='SIGNED VERIFIED'&&status!=='Terverifikasi')updates.push([`D${n}`,'RETURNED']);await writeCells(cfg().personal,tabs.pks,updates);return respond(res,200,{ok:true});}
- if(action==='notes'&&method==='GET')return respond(res,200,await listNotes());
+ if(action==='notes'&&method==='GET'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuka Personal Notes.',403);
+  return respond(res,200,await listNotes());
+ }
  if(action==='note-create'&&method==='POST'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menulis catatan.',403);
   const b=body(req),title=clean(b.topic,200),text=clean(b.note,4000);
   if(!title||!text)throw fail('Topik dan catatan wajib');
-  await createNote(title,text);
-  return respond(res,200,{ok:true});
+  return respond(res,201,{ok:true,...await createNote(title,text)});
  }
  if(action==='calendar'&&method==='GET'){const day=clean(req.query.day,10)||today();dateSerial(day);const range=dateRange({from:day,to:req.query.to});if(range.to&&dateSerial(range.to)-dateSerial(day)>90)throw fail('Pilih rentang maksimal 91 hari');const begin=new Date(day+'T00:00:00+07:00'),end=range.to?new Date(Date.parse(range.to+'T00:00:00+07:00')+86400000):new Date(+begin+7*86400000);const q=new URLSearchParams({timeMin:begin.toISOString(),timeMax:end.toISOString(),singleEvents:'true',orderBy:'startTime',timeZone:TZ,maxResults:'250'});let all=[],page;do{if(page)q.set('pageToken',page);const r=await google(calendarUrl('?'+q));all.push(...(r.items||[]));page=r.nextPageToken;}while(page&&all.length<1000);return respond(res,200,{rows:all.map(eventDetails)}); }
  if(action==='calendar-guests'&&method==='GET')return respond(res,200,await directoryGuests(req.query.q));
