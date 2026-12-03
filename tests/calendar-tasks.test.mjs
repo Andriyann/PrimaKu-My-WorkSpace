@@ -15,12 +15,17 @@ test('active dated tasks from a workspace list are shown on their calendar date'
     return Response.json({items:[
       {title:'Ngopi',due:'2026-12-03T00:00:00.000Z',status:'needsAction'},
       {title:'Update Sheet DataWorking',due:'2026-12-03T00:00:00.000Z',status:'needsAction'},
+      {title:'Terlambat',due:'2026-12-02T00:00:00.000Z',status:'needsAction'},
+      {title:'Tanpa tanggal',status:'needsAction'},
       {title:'Besok',due:'2026-12-04T00:00:00.000Z',status:'needsAction'},
       {title:'Selesai',due:'2026-12-03T00:00:00.000Z',status:'completed'}
     ]});
   });
   const {rows}=await tasksForDay('2026-12-03');
   assert.deepEqual(rows.map(row=>row.title),['Ngopi','Update Sheet DataWorking']);
+  const pending=await tasksForDay('2026-12-03','2026-12-03',false,true);
+  assert.deepEqual(pending.rows.map(row=>row.title),['Ngopi','Update Sheet DataWorking','Terlambat','Tanpa tanggal']);
+
 });
 
 test('creating a task writes the selected list, date, and notes to Google Tasks',async t=>{

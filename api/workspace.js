@@ -96,7 +96,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='calendar-tasks'&&method==='GET'){
   const {from,to}=dateRange({from:req.query.from||today(),to:req.query.to||req.query.from||today()});
   if(dateSerial(to)-dateSerial(from)>90)throw fail('Pilih rentang maksimal 91 hari');
-  return respond(res,200,await tasksForDay(from,to,req.query.completed==='1'));
+  return respond(res,200,await tasksForDay(from,to,req.query.completed==='1',req.query.pending==='1'));
  }
  if(action==='acquisition-periods'&&method==='GET'){
   return respond(res,200,readAcquisitionPeriods(await values(cfg().team,tabs.dashboard,'A1:60')));

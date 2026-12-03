@@ -139,12 +139,12 @@ function showModal(title,sub,form){modal.replaceChildren(div('modal-title',div('
 function submitForm(f,handler,label='Simpan'){let save=h('button',{type:'submit',class:'btn primary'},label);f.append(div('form-footer',btn('Batal',()=>modal.close()),save));f.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{await handler(formVals(f));modal.close();}catch(err){notify(err.message,true);}finally{save.disabled=false;}});return f;}
 const menu=[
  ['dashboard','Dashboard','◈'],['acquisition','Akuisisi Task','▤'],
- ['support','CS Task','☑'],['notes','Personal Notes','✎'],['sync','Sync Center','↻']
+ ['support','CS Task','☑'],['notes','Personal Notes','✎'],['sync','Sync Center','↻'],['whatsapp','WhatsApp Web','↗']
 ];
 const acquisitionPages=[['clinics','Data Klinik'],['pks','Monitoring PKS']];
 let folderItems=[],foldersLoaded=false;
 let profile={name:'',photo:'',icons:{}},accountEmail='';
-const defaultIcons={dashboard:'📊',acquisition:'📋',support:'🎧',notes:'📝',sync:'🔄'};
+const defaultIcons={dashboard:'📊',acquisition:'📋',support:'🎧',notes:'📝',sync:'🔄',whatsapp:'💬'};
 
 function openTask(id){
  currentFolder=id;
@@ -194,8 +194,9 @@ function paintMenu(){
  document.querySelector('#workspace-nav')?.replaceChildren(
    ...taskMenu().map(([id,label])=>{
      const active=activeMenu()===id;
-     return h('button',{class:'nav-btn'+(active?' active':''),'aria-current':active?'page':null,
-       onclick:()=>['dashboard','notes','sync'].includes(id)?navigate(id):openTask(id)},
+     const action=id==='whatsapp'?{href:'https://web.whatsapp.com/',target:'_blank',rel:'noopener noreferrer','aria-label':'WhatsApp Web, buka tab baru'}:
+       {onclick:()=>['dashboard','notes','sync'].includes(id)?navigate(id):openTask(id)};
+     return h(id==='whatsapp'?'a':'button',{class:'nav-btn'+(active?' active':''),'aria-current':active?'page':null,...action},
        h('span',{class:'nav-icon','aria-hidden':'true'},profile.icons[id]||defaultIcons[id]||'📁'),label);
    }),
    btn('Urutkan menu',reorderMenu,'small'),
@@ -362,11 +363,117 @@ function updateAfterHours(){
  banner.hidden=!message;
  if(banner.textContent!==message)banner.textContent=message;
 }
+const reminderState={meetings:[],tasks:[],errors:[],loaded:false};
+let reminderRequest;
+let reminderBody;
+const reminderAccess=()=>role==='admin'&&!demo&&accountEmail==='andrian.wicaksono@primaku.com';
+const reminderKey=kind=>'mw-reminders:'+accountEmail+':'+kind;
+function remindOnce(key,title,message){
+ const storageKey=reminderKey('delivered');
+ const now=Date.now();
+ let shown={};
+ try{shown=JSON.parse(localStorage.getItem(storageKey)||'{}')||{};}catch{}
+ if(now-Number(shown[key])<86400000)return;
+ let delivered=!document.hidden;
+ if(delivered)notify(title+' · '+message);
+ if(typeof Notification!=='undefined'&&Notification.permission==='granted'&&
+   localStorage.getItem(reminderKey('desktop'))==='yes'){
+   try{
+     const notification=new Notification(title,{body:message,tag:key});
+     notification.onclick=()=>{window.focus();notification.close();};
+     delivered=true;
+   }catch{}
+ }
+ if(delivered){
+   const recent=Object.entries(shown).filter(([,time])=>now-time<86400000);
+   try{localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries([...recent,[key,now]])));}catch{}
+ }
+}
+function desktopReminderControl(){
+ if(typeof Notification==='undefined')return p('Notifikasi desktop tidak tersedia di browser ini.','muted');
+ if(Notification.permission==='denied')return p('Notifikasi desktop diblokir oleh pengaturan browser.','muted');
+ const enabled=Notification.permission==='granted'&&localStorage.getItem(reminderKey('desktop'))==='yes';
+ return btn(enabled?'Matikan notifikasi desktop':'Aktifkan notifikasi desktop',async()=>{
+   try{
+     if(enabled)localStorage.removeItem(reminderKey('desktop'));
+     else if(await Notification.requestPermission()==='granted'){
+       localStorage.setItem(reminderKey('desktop'),'yes');
+       notify('Notifikasi desktop aktif.');
+     }
+     paintReminders();
+   }catch(error){notify(error.message,true);}
+ },'small');
+}
+function paintReminders(){
+ const {meetings,tasks,errors,loaded}=reminderState;
+ const button=document.querySelector('#workspace-reminders');
+ const count=meetings.length+tasks.length;
+ if(button)button.textContent=count?'🔔 Notifikasi ('+number(count)+')':'🔔 Notifikasi';
+ if(!reminderBody?.isConnected)return;
+ const time=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
+ const taskLabel=task=>!task.due?'Tanpa tanggal':task.due<today()?'Lewat tanggal · '+dateText(task.due):'Hari ini';
+ reminderBody.replaceChildren(...[desktopReminderControl(),
+   ...errors.map(message=>p(message,'muted')),
+   !loaded?loading():null,
+   loaded?panel('Agenda dalam 10 menit',null,meetings.length?div('list',meetings.map(event=>div('list-item',
+     div('grow',h('strong',{},event.title),p(time.format(new Date(event.start))+' WIB','muted')),
+     meetButton(event),event.url?link('Buka agenda ↗',event.url,'btn small'):null
+   ))):p('Tidak ada agenda yang segera mulai.','muted')):null,
+   loaded?panel('Task belum selesai',null,tasks.length?div('list',tasks.map(task=>div('list-item',
+     div('grow',h('strong',{},task.title),p(task.list+' · '+taskLabel(task),'muted'))
+   ))):p('Tidak ada task hari ini, yang terlambat, atau tanpa tanggal.','muted'),
+     h('a',{class:'btn small',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener noreferrer'},'Buka Google Tasks ↗')):null].filter(Boolean));
+}
+function showReminders(){
+ reminderBody=div('reminder-list');
+ showModal('Notifikasi Workspace','Pengingat dari Google Calendar dan Google Tasks.',reminderBody);
+ paintReminders();
+ void refreshReminders();
+}
+function refreshReminders(){
+ if(!reminderAccess()||menuPresentation||view==='presentation')return;
+ if(reminderRequest)return reminderRequest;
+ const day=today();
+ reminderRequest=Promise.allSettled([
+   api('calendar',{day,to:plusDays(day,1)}),
+   api('calendar-tasks',{from:day,to:day,pending:'1'})
+ ]).then(([calendar,tasks])=>{
+   if(!reminderAccess()||menuPresentation||view==='presentation')return;
+   const now=Date.now();
+   reminderState.errors=[];
+   reminderState.loaded=true;
+   if(calendar.status==='fulfilled'){
+     reminderState.meetings=calendar.value.rows.filter(event=>{
+       const start=event.start?.includes('T')?Date.parse(event.start):NaN;
+       return start>now&&start<=now+600000;
+     });
+     for(const event of reminderState.meetings){
+       const minutes=Math.ceil((Date.parse(event.start)-now)/60000);
+       remindOnce('meeting:'+event.id+':'+event.start,'Agenda mulai dalam '+minutes+' menit',event.title);
+     }
+   }else{
+     reminderState.meetings=[];
+     reminderState.errors.push('Agenda Google Calendar belum bisa diperiksa.');
+   }
+   if(tasks.status==='fulfilled'){
+     reminderState.tasks=tasks.value.rows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+     if(reminderState.tasks.length&&!reminderState.meetings.length)remindOnce('pending-tasks:'+day,'Task belum selesai',number(reminderState.tasks.length)+' task perlu dicek');
+   }else{
+     reminderState.tasks=[];
+     reminderState.errors.push('Google Tasks belum bisa diperiksa.');
+   }
+   paintReminders();
+ }).finally(()=>{reminderRequest=null;});
+ return reminderRequest;
+}
+setInterval(refreshReminders,45000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshReminders();});
 function shell(){app.replaceChildren(div('shell'+(menuPresentation?' menu-presentation':''),h('aside',{class:'sidebar'},div('brand',div('brand-icon','MW'),h('strong',{},'MY WORKSPACE')),div('',div('nav-label','WORKSPACE'),h('nav',{class:'nav',id:'workspace-nav','aria-label':'Menu utama'})),div('side-bottom',h('span',{class:'badge'},'ADMIN • PRIVATE'),p('Asia/Jakarta · WIB','muted'))),h('main',{class:'main'},h('header',{class:'topbar'},div('crumb',p('Personal workspace','muted'),h('strong',{},taskMenu().find(x=>x[0]===activeMenu())?.[1]||(view==='calendar'?'Google Calendar':'Workspace'))),div('top-actions',themeControl(),btn('↻ Refresh',()=>navigate(view),'small'),
  btn(menuPresentation?'Keluar presentasi':'Presentasikan menu ini',toggleMenuPresentation,'small'),
  btn('Mode meeting',()=>navigate('presentation'),'small'),
+ reminderAccess()&&!menuPresentation?btn('🔔 Notifikasi',showReminders,'small',{id:'workspace-reminders'}):null,
  menuPresentation?null:btn('Guest link',guestLink,'small'),
- h('div',{id:'profile-control'},menuPresentation?null:profileControl()),menuPresentation?null:btn('Keluar',logout,'small ghost'))),menuPresentation?null:h('div',{id:'after-hours',class:'notice after-hours print-ignore',role:'status',hidden:true}),h('section',{class:'content',id:'content'},loading()))));paintMenu();updateAfterHours();}
+ h('div',{id:'profile-control'},menuPresentation?null:profileControl()),menuPresentation?null:btn('Keluar',logout,'small ghost'))),menuPresentation?null:h('div',{id:'after-hours',class:'notice after-hours print-ignore',role:'status',hidden:true}),h('section',{class:'content',id:'content'},loading()))));paintMenu();updateAfterHours();paintReminders();if(!reminderState.loaded)void refreshReminders();}
 async function logout(){try{await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
 async function guestLink(){try{const r=await api('guest-link',{},true);let inp=input('guest','',r.url);inp.readOnly=true;inp.classList.add('copyfield');showModal('Bagikan guest mode','Link read-only berlaku maksimal 2 jam dan hanya menampilkan ringkasan anonim.',div('',inp,div('form-footer',btn('Salin link',async()=>{try{await navigator.clipboard.writeText(r.url);notify('Link guest disalin.');}catch{inp.select();notify('Salin link yang dipilih secara manual.');}},'primary'))));}catch(e){notify(e.message,true);}}
 function login(message=''){app.replaceChildren(div('login',div('login-card',div('login-art',div('brand-icon','MW'),healthDoodle('login')),div('',h('div',{class:'eyebrow'},'MY SISTEM GUEH'),h('h1',{},'MY WORKSPACE'),p('Aplikasi ini dibuat karena saya ribet kalo pake sheet.','muted')),message?div('notice error',message):null,h('a',{class:'btn primary',href:'/api/workspace?action=login'},'Masuk dengan Google'),div('rule',h('h3',{},'Akses terbatas'),p('Tamu menggunakan link presentasi dari admin.','muted')))));}

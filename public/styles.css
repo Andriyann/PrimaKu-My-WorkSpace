@@ -203,3 +203,7 @@ button.vertical-bar:hover { background: var(--bg); }
 .notes-day h4 { margin: 0 0 6px; color: var(--muted); }
 
 .after-hours:not([hidden]) { margin: 14px 24px 0; font-size: 14px; font-weight: 600; }
+
+.nav a.nav-btn { text-decoration: none; }
+.reminder-list { display: grid; gap: 12px; }
+.reminder-list .list { max-height: 280px; overflow-y: auto; }
