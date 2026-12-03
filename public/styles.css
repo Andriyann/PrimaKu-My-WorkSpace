@@ -136,3 +136,8 @@
 .one-pp-legend { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; }
 .one-pp-legend[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
 .one-pp-swatch { width: 11px; height: 11px;  }
+
+.filter-choices:not([hidden]) { display: grid; gap: 8px; }
+.filter-value-list { max-height: 230px; overflow: auto; }
+.filter-value-list label { display: flex; gap: 10px; align-items: center; padding: 6px; overflow-wrap: anywhere; }
+.filter-choices .row .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }

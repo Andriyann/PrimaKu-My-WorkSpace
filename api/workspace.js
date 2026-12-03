@@ -106,13 +106,14 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menyimpan klinik.',403);
   return respond(res,201,await saveOnePPClinic(body(req)));
  }
- if(action==='linked-sheet'&&method==='GET'){
+ if(action==='linked-sheet'&&['GET','POST'].includes(method)){
+  const params=method==='POST'?body(req):req.query;
   const {items}=await workspaceFolders();
-  const item=items.find(i=>i.id===req.query.id&&i.kind==='link');
+  const item=items.find(i=>i.id===params.id&&i.kind==='link');
   if(!item)throw fail('Sumber tidak ditemukan',404);
-  const page=Number(req.query.page||1);
+  const page=Number(params.page||1);
   if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
-  return respond(res,200,await previewLinked(item.url,page,typeof req.query.gid==='string'?req.query.gid:undefined,req.query.filters,req.query.choiceColumn,req.query,item.preferredTab));
+  return respond(res,200,await previewLinked(item.url,page,typeof params.gid==='string'?params.gid:undefined,params.filters,params.choiceColumn,params,item.preferredTab));
  }
  if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
@@ -128,16 +129,17 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   dateSerial(day);
   return respond(res,200,await readTeamOverview(day));
  }
- if(action==='clinics'&&method==='GET'){
+ if(action==='clinics'&&['GET','POST'].includes(method)){
+  const params=method==='POST'?body(req):req.query;
   const {team}=cfg();
-  if(req.query.choiceColumn!==undefined){
-   const column=col(parseFilterColumn(req.query.choiceColumn,31));
-   return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE')));
+  if(params.choiceColumn!==undefined){
+   const column=col(parseFilterColumn(params.choiceColumn,31));
+   return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE'),params));
   }
-  const range=dateRange(req.query);
-  const metric=clean(req.query.metric,100);
-  const dateColumn=req.query.dateColumn===undefined?20:parseFilterColumn(req.query.dateColumn,31);
-  const exactWeek=req.query.weekly==='1'&&range.from&&range.to&&[20,21].includes(dateColumn);
+  const range=dateRange(params);
+  const metric=clean(params.metric,100);
+  const dateColumn=params.dateColumn===undefined?20:parseFilterColumn(params.dateColumn,31);
+  const exactWeek=params.weekly==='1'&&range.from&&range.to&&[20,21].includes(dateColumn);
   const letter=col(dateColumn);
   const [[header,...rows],rawDates,metricData]=await Promise.all([
    values(team,tabs.clinic,'A1:AE','FORMATTED_VALUE'),
@@ -164,9 +166,9 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
    throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
   }
-  const q=norm(clean(req.query.q,150)),status=norm(clean(req.query.status,100));
-  const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),size=40;
-  const filters=parseFilters(req.query.filters,31);
+  const q=norm(clean(params.q,150)),status=norm(clean(params.status,100));
+  const page=Math.max(1,Math.min(500,Number.parseInt(params.page)||1)),size=40;
+  const filters=parseFilters(params.filters,31);
   const matching=rows.map((cells,index)=>({cells,row:index+2,hits:metricData?.match(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
    (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
   const columns=Array.from({length:31},(_,i)=>header[i]||col(i));

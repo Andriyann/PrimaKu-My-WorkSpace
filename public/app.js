@@ -286,14 +286,17 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;data=await api('linked-sheet',{id:item.id,page,...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await api('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));animatePage(el);}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;data=await readTable('linked-sheet',{id:item.id,page,...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));animatePage(el);}catch(e){if(seq===requestId)el.replaceChildren(heading('Tidak dapat memuat','Periksa akses Google atau koneksi.'),errorBox(e,()=>navigate(next)));}}
 let currentFolder='root';
 const tableFilters=new Map();
 const sourceFilterKey=(item,gid)=>'sheet:'+item.id+':'+(gid??'default');
 const activeFilters=key=>tableFilters.get(key)||[];
 function filterParams(key){
  const filters=activeFilters(key);
- return filters.length?{filters:JSON.stringify(filters)}:{};
+ return filters.length?{filters}:{};
+}
+function readTable(action,params){
+ return api(action,params,Boolean(params.filters?.length));
 }
 const filterOperators=[
  ['contains','Berisi'],['equals','Sama dengan'],['not-equals','Tidak sama dengan'],
@@ -304,45 +307,91 @@ function filterColumns(columns,key,reload,loadChoices){
  return columns.map((label,column)=>{
    const current=filters.find(filter=>filter.column===column);
    return btn(label+(current?' ▾':' ⌄'),()=>{
-     const operator=select('operator',filterOperators.map(([value,label])=>({value,label})),current?.operator||'contains');
+     const operator=select('operator',filterOperators.map(([value,label])=>({value,label})),current?.operator||'equals');
      operator.setAttribute('aria-label','Kondisi filter');
-     const value=input('value','Masukkan nilai',current?.value||'');
+     const normalize=value=>value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+     const initial=current?.values??(current?.value?[current.value]:[]);
+     const selected=new Map(initial.map(value=>[normalize(value),value]));
+     const selectedValues=div('row');
+     const query=input('choice-query','Cari nilai dari sheet','','search');
+     query.setAttribute('aria-label','Cari nilai dari sheet');
+     query.maxLength=250;
+     const choices=div('filter-value-list');
+     const more=div('');
+     const value=input('value','Masukkan nilai sendiri');
      value.maxLength=250;
-     value.setAttribute('aria-label','Nilai filter');
-     const choices=select('sheet-choice',[{value:'',label:'Memuat pilihan…'}],'');
-     choices.disabled=true;
-     choices.setAttribute('aria-label','Pilih nilai dari sheet');
-     const choiceMessage=p('','muted');
-     const picker=div('filter-choices',field('Nilai dari sheet',choices),choiceMessage);
-     choices.addEventListener('change',()=>{
-       if(!choices.value)return;
-       value.value=choices.value;
-       operator.value='equals';
-       update();
-     });
-     function update(){
-       const takesValue=!['blank','not-blank'].includes(operator.value);
-       picker.hidden=!takesValue;
-       value.hidden=!takesValue;
-       value.disabled=!takesValue;
-       value.required=takesValue;
+     value.setAttribute('aria-label','Nilai filter tambahan');
+     const picker=div('filter-choices',selectedValues,query,choices,more,
+       div('toolbar',value,btn('Tambah nilai',addManual,'small')));
+     let options=[],revision=0,timer;
+     function paint(){
+       selectedValues.replaceChildren(...[...selected].map(([key,label])=>
+         btn(label+' ×',()=>{selected.delete(key);paint();},'small',{'aria-label':'Hapus nilai '+label})));
+       choices.replaceChildren(...options.map(label=>{
+         const key=normalize(label);
+         const check=h('input',{type:'checkbox',checked:selected.has(key)});
+         check.addEventListener('change',()=>{
+           if(check.checked)selected.set(key,label);else selected.delete(key);
+           paint();
+           [...choices.querySelectorAll('input')].find(node=>node.value===key)?.focus();
+         });
+         check.value=key;
+         return h('label',{},check,label);
+       }));
      }
+     function addManual(){
+       const label=value.value.trim();
+       if(label)selected.set(normalize(label),label);
+       value.value='';
+       paint();
+     }
+     value.addEventListener('keydown',event=>{
+       if(event.key==='Enter'&&value.value.trim()){
+         event.preventDefault();
+         addManual();
+       }
+     });
+     query.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
+     async function load(offset=0){
+       const request=++revision;
+       more.replaceChildren(p('Memuat pilihan…','muted'));
+       try{
+         const result=await loadChoices(column,{choiceQ:query.value,choiceOffset:String(offset)});
+         if(request!==revision)return;
+         options=offset?[...options,...result.options]:result.options;
+         paint();
+         more.replaceChildren(...(result.more?[btn('Muat pilihan berikutnya',()=>load(options.length),'small')]:
+           options.length?[]:[p('Tidak ada nilai yang cocok.','muted')]));
+       }catch{
+         if(request===revision)more.replaceChildren(p('Pilihan gagal dimuat. Kamu bisa menambahkan nilai sendiri.','muted'));
+       }
+     }
+     query.addEventListener('input',()=>{
+       revision++;
+       options=[];
+       paint();
+       clearTimeout(timer);
+       timer=setTimeout(load,250);
+     });
+     const takesValue=()=>!['blank','not-blank'].includes(operator.value);
+     const update=()=>{picker.hidden=!takesValue();};
      operator.addEventListener('change',update);update();
      const replace=filter=>{
        const remaining=filters.filter(f=>f.column!==column);
        tableFilters.set(key,filter?[...remaining,filter]:remaining);
        reload();
      };
-     const form=h('form',{},field('Kondisi',operator),picker,value,current?btn('Hapus filter kolom',()=>{
+     const form=h('form',{},field('Kondisi',operator),picker,current?btn('Hapus filter kolom',()=>{
        modal.close();replace(null);
      },'small'):null);
-     showModal('Filter '+label,'Filter aktif digabungkan untuk mempersempit hasil.',
-       submitForm(form,values=>replace({column,operator:values.operator,value:values.value||''}),'Terapkan'));
-     void loadChoices(column).then(({options=[],more})=>{
-       choices.replaceChildren(h('option',{value:''},options.length?'Pilih nilai…':'Tidak ada nilai'),...options.map(option=>h('option',{value:option},option)));
-       choices.disabled=!options.length;
-       if(more)choiceMessage.textContent='250 pilihan ditampilkan. Nilai lain bisa diketik.';
-     }).catch(()=>{choices.replaceChildren(h('option',{value:''},'Pilihan gagal dimuat. Ketik nilainya di bawah.'));});
+     showModal('Filter '+label,'Pilih beberapa nilai dalam kolom ini. Filter dari kolom lain tetap berlaku.',
+       submitForm(form,()=>{
+         if(takesValue()&&value.value.trim())addManual();
+         if(takesValue()&&!selected.size)throw new Error('Pilih atau tambahkan minimal satu nilai.');
+         replace({column,operator:operator.value,values:takesValue()?[...selected.values()]:[]});
+       },'Terapkan'));
+     paint();
+     void load();
 
    },'column-filter'+(current?' filtered':''),{'aria-label':'Filter '+label,'aria-pressed':Boolean(current)});
  });
@@ -574,7 +623,7 @@ function renderSource(data){
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
  tabs.setAttribute('aria-label','Tab spreadsheet');
  tabs.addEventListener('change',()=>showSource(item,1,tabs.value,q));
- const grid=table(['Baris',...filterColumns(data.columns,key,refilter,column=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column}))],data.rows.map(({row,cells})=>[
+ const grid=table(['Baris',...filterColumns(data.columns,key,refilter,(column,query)=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column,...query}))],data.rows.map(({row,cells})=>[
    div('',row,div('',sheetRowActions({source:item.id,gid:String(data.gid)},row,cells,data.columns,()=>reload()))),
    ...data.columns.map((_,i)=>cells[i]??'')
  ]));
@@ -1056,7 +1105,7 @@ function renderClinics(d){
  stat.addEventListener('change',filter);
  const checks=new Set([8,9,10,11,12,13,15,16,17]);
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
- const grid=table(filterColumns(d.columns,'clinics',refilter,column=>api('clinics',{choiceColumn:column})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
+ const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=cells[i]??'';
    if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
      div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
