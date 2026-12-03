@@ -1808,9 +1808,9 @@ function renderRefund(data){
    if(edited&&!force)return;
    const values=formVals(form);
    message.value=[
-     'Nama Lengkap : '+values.name,'Email : '+values.email,'No. Rekening : '+values.account,
-     'Bank : '+values.bank,'Atas Nama : '+values.holder,'Alasan Cancel : '+values.reason,'',
-     'Nominal Refund : '+values.amount,'',refundNote
+     'Nama Lengkap : '+values.name,'Email : '+values.email,'Nominal Refund : '+values.amount,
+     'No. Rekening : '+values.account,'Bank : '+values.bank,'Atas Nama : '+values.holder,
+     'Alasan Cancel : '+values.reason,'',refundNote
    ].join('\n').trimEnd();
    edited=false;
  }
