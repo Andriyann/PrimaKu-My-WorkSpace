@@ -151,7 +151,7 @@ function openTask(id){
  return navigate('folders');
 }
 function activeMenu(){
- if(acquisitionPages.some(([id])=>id===view))return 'acquisition';
+ if(view==='spk-one-pp'||acquisitionPages.some(([id])=>id===view))return 'acquisition';
  if(view==='refund')return 'support';
  if(!['folders','linked-sheet'].includes(view))return view;
  let id=currentFolder;
@@ -541,7 +541,7 @@ function openAcquisitionMetric(metric,period){
 function clickableKpi(card,action){
  return action?h('button',{class:'kpi-drill',type:'button',onclick:action},card):card;
 }
-const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','refund','pks-automation','presentation']);
+const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','refund','pks-automation','spk-one-pp','presentation']);
 function recordWorkspaceView(next){
  if(role!=='admin'||!workspaceViews.has(next))return;
  const route={page:next,account:accountEmail};
@@ -568,7 +568,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));if(menuPresentation){
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));if(menuPresentation){
  const summary=menuPresentationSummary(next,data);
  if(summary)el.querySelector('.heading')?.after(summary);
  presentationRefresh=Date.now();
@@ -1416,6 +1416,7 @@ function renderDashboard(d){
  const period=weekly?dateText(weekly.start)+' – '+dateText(weekly.end):'Periode belum tersedia di sheet tim';
  const shortcuts=canEditSheets()?[
    btn('Buat PKS',()=>navigate('pks-automation')),
+   btn('Buat SPK One PP',()=>navigate('spk-one-pp')),
    btn('Buat Refund',()=>navigate('refund'))
  ]:[];
  return [heading('Dashboard kerja',dateText(day)+' · WIB',
@@ -1461,6 +1462,7 @@ function renderClinics(d){
  const move=step=>{clinicState.page+=step;navigate('clinics');};
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
+     canEditSheets()?btn('Buat SPK One PP',()=>navigate('spk-one-pp')):null,
      pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
    d.progressChart?.length?panel('Progress Akuisisi BV',null,
@@ -1746,6 +1748,35 @@ function drawRefundSignature(onUse){
  paint();
  showModal('Gambar tanda tangan','Gunakan mouse, trackpad, atau layar sentuh.',
    div('refund-signature-drawing',canvas,div('row',undo,clear),div('form-footer',btn('Batal',()=>modal.close(),'small'),use)));
+}
+function renderSpkOnePP(){
+ const controls=[
+   ['name','Nama penandatangan'],['title','Jabatan'],['clinic','Nama klinik'],
+   ['address','Alamat klinik'],['date','Tanggal surat','date']
+ ].map(([name,label,type='text'])=>{
+   const control=input(name,'',type==='date'?today():'',type);
+   control.required=true;
+   control.maxLength=400;
+   return field(label,control);
+ });
+ const submit=h('button',{type:'submit',class:'btn primary'},'Buat dan unduh SPK');
+ const result=div('row');
+ const form=h('form',{},div('form-grid',controls),div('row',submit),result);
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(submit.disabled)return;
+   submit.disabled=true;
+   result.replaceChildren();
+   try{
+     const file=await api('spk-one-pp-create',formVals(form),true);
+     downloadRefundFile(file);
+     result.append(btn('Unduh ulang',()=>downloadRefundFile(file),'small'));
+   }catch(error){notify(error.message,true);}
+   finally{submit.disabled=false;}
+ });
+ return [btn('← Data Akuisisi Klinik',()=>navigate('clinics'),'small'),
+   heading('Buat SPK One PP','Akuisisi Task'),
+   panel('Data klinik',null,form)];
 }
 function renderPksAutomation(){
  const controls=[

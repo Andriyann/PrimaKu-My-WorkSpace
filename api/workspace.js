@@ -1,3 +1,4 @@
+import {createSpkOnePP} from '../lib/spk-one-pp.js';
 import {createPks} from '../lib/pks-document.js';
 import {refundHistory} from '../lib/refund-history.js';
 import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
@@ -67,6 +68,10 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  const {email}=session(req);
+ if(action==='spk-one-pp-create'&&method==='POST'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuat SPK One PP.',403);
+  return respond(res,201,createSpkOnePP(body(req)));
+ }
  if(action==='pks-create'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuat PKS.',403);
   return respond(res,201,await createPks(body(req)));
