@@ -1207,10 +1207,11 @@ const dailyReflections=[
  ['Filosofi India','Kerjakan yang terbaik dengan perhatian penuh. Nilai dari usahamu hadir bahkan sebelum hasilnya terlihat.']
 ];
 const reflectionInterval=3*60*60*1000;
+const jakartaHour=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'});
+const greetingForHour=hour=>hour<11?'Selamat pagi':hour<15?'Selamat siang':hour<18?'Selamat sore':'Selamat malam';
 function dashboardGreeting(now=Date.now()){
-
- const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'}).format(new Date(now)));
- const greeting=hour<11?'Selamat pagi':hour<15?'Selamat siang':hour<18?'Selamat sore':'Selamat malam';
+ const hour=Number(jakartaHour.format(now));
+ const greeting=greetingForHour(hour);
  const index=Math.floor((now+7*60*60*1000)/reflectionInterval)%dailyReflections.length;
  const [theme,reflection]=dailyReflections[index];
  const card=div('daily-greeting',
@@ -1643,7 +1644,6 @@ function newEvent(task=null){
      },4500);
    },'Buat jadwal'));
 }
-const refundNote='Note: mohon bantuannya untuk disertakan screenshot bukti pembayaran transaksi yang bersangkutan Untuk pengajuan refund akan diproses pada hari operasional dengan lama proses pengiriman kurang lebih 5-7 hari kerja yaa, MomDad. Akan kita informasikan kembali apabila proses sudah berlanjut dan sudah selesai terkirim ya MomDad🙏';
 function downloadRefundFile(file){
  const bytes=Uint8Array.from(atob(file.data),char=>char.charCodeAt(0));
  const url=URL.createObjectURL(new Blob([bytes],{type:file.mime}));
@@ -1765,6 +1765,8 @@ function renderRefund(data){
  const cc=meetingGuests({label:'CC',refund:true});
  const submitter=input('submitterName','Nama di kolom Diajukan',localStorage.getItem(signatureKey+':name')||profile.name||'Andrian Wicaksono');
  submitter.maxLength=120;
+ const salutation=input('salutation','Contoh: Bu Indira','Bu Indira');
+ salutation.maxLength=100;
  const subject=input('subject','','Pengajuan Refund');
  subject.maxLength=180;
  const message=textArea('message');
@@ -1778,7 +1780,7 @@ function renderRefund(data){
  const form=h('form',{},
    div('form-grid',controls,field('Alasan Cancel',reason,true),field('Bukti pembayaran (PNG, JPG, atau PDF, maks. 2 MB)',proof,true)),
    h('h3',{},'Email refund'),recipient.section,cc.section,
-   div('form-grid',field('Subjek',subject,true),field('Isi email',message,true)),
+   div('form-grid',field('Sapaan penerima',salutation),field('Subjek',subject),field('Isi email',message,true)),
    signatureInEmail,actions,links);
  function paintSignature(){
    signatureInEmail.textContent=signature.value.trim();
@@ -1807,10 +1809,14 @@ function renderRefund(data){
  function updateMessage(force=false){
    if(edited&&!force)return;
    const values=formVals(form);
+   const greeting=greetingForHour(Number(jakartaHour.format(Date.now())));
+   const recipientName=values.salutation.trim();
    message.value=[
+     greeting+(recipientName?' '+recipientName:'')+',',
+     'Mohon bantuannya untuk pengajuan refund berikut ini.','',
      'Nama Lengkap : '+values.name,'Email : '+values.email,'Nominal Refund : '+values.amount,
      'No. Rekening : '+values.account,'Bank : '+values.bank,'Atas Nama : '+values.holder,
-     'Alasan Cancel : '+values.reason,'',refundNote
+     'Alasan Cancel : '+values.reason,'','Terima kasih banyak.'
    ].join('\n').trimEnd();
    edited=false;
  }

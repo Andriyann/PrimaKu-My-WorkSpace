@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 19:07 WIB — Menambahkan sapaan sesuai waktu WIB dan penutup terima kasih pada template email refund.
 - 2026-12-03 19:04 WIB — Menempatkan Nominal Refund tepat setelah Email pada template email refund.
 - 2026-12-03 18:55 WIB — Menambahkan kanvas untuk menggambar tanda tangan langsung di alat refund.
 - 2026-12-03 18:52 WIB — Menambahkan pencarian email PrimaKu, CC, kirim langsung lewat Gmail, nominal rupiah, dan tanda tangan pada form refund.
