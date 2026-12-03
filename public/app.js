@@ -2101,7 +2101,7 @@ function renderNotes(d){
  const paint=()=>{
    const query=search.value.trim().toLowerCase();
    const months=new Map();
-   for(const [created,title,text] of rows){
+   for(const [created,title,text,start] of rows){
      if(query&&![title,text].some(value=>String(value).toLowerCase().includes(query)))continue;
      const date=new Date(created);
      if(!Number.isFinite(+date))continue;
@@ -2109,7 +2109,8 @@ function renderNotes(d){
      if(!months.has(month))months.set(month,new Map());
      const days=months.get(month);
      if(!days.has(day))days.set(day,[]);
-     days.get(day).push(div('note',h('small',{},time.format(date)+' WIB'),h('strong',{},title),h('p',{class:'note-text'},text)));
+     days.get(day).push(div('note',h('small',{},time.format(date)+' WIB'),h('strong',{},title),h('p',{class:'note-text'},text),
+       d.revision&&start&&!demo&&!menuPresentation?btn('Edit',()=>newNote({title,text,start,revision:d.revision}),'small'):null));
    }
    results.replaceChildren(...(months.size?[...months].map(([month,days])=>h('section',{class:'notes-month'},
      h('h3',{},month),[...days].map(([day,notes])=>div('notes-day',h('h4',{},day),div('note-grid',notes))))):
@@ -2119,20 +2120,20 @@ function renderNotes(d){
  paint();
  return [heading('Personal Notes','Google Docs · akun kerja PrimaKu',
    d.url?link('Buka Google Docs ↗',d.url,'btn'):null,
-   d.error||menuPresentation?null:btn('+ Catatan',newNote,'primary')),
+   d.error||menuPresentation?null:btn('+ Catatan',()=>newNote(),'primary')),
    d.error?errorBox(d.error,()=>navigate('notes')):panel('Catatan','Dikelompokkan per bulan dan tanggal · WIB',
      localDateControls('notes'),search,results)];
 }
-function newNote(){
- const topic=input('topic','Topik catatan');
- const note=textArea('note');
+function newNote(existing){
+ const topic=input('topic','Topik catatan',existing?.title||'');
+ const note=textArea('note',existing?.text||'');
  topic.required=true;
  topic.maxLength=200;
  note.required=true;
  note.maxLength=4000;
  const form=h('form',{},div('form-grid',field('Topik',topic,true),field('Catatan',note,true)));
- showModal('Catatan pribadi','Disimpan di Google Docs pada bagian tanggal hari ini.',submitForm(form,async values=>{
-   await api('note-create',values,true);
+ showModal(existing?'Edit catatan':'Catatan pribadi',existing?'Perubahan langsung disimpan di Google Docs.':'Disimpan di Google Docs pada bagian tanggal hari ini.',submitForm(form,async values=>{
+   await api(existing?'note-edit':'note-create',existing?{...values,start:existing.start,revision:existing.revision}:values,true);
    notify('Catatan disimpan di Google Docs.');
    await navigate('notes');
  }));

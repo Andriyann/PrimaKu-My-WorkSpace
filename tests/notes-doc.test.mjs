@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {noteRequests,readDocNotes} from '../lib/notes-doc.js';
+import {editNoteRequests,noteRequests,readDocNotes} from '../lib/notes-doc.js';
 
 const now=new Date('2026-12-03T10:21:00Z');
 function documentFor(entries){
@@ -41,4 +41,31 @@ test('a new month adds one month and date heading after the existing notes',()=>
   const [request]=noteRequests(doc,'Baru','Isi baru',now);
   assert.equal(request.insertText.location.index,doc.body.content.at(-1).endIndex-1);
   assert.match(request.insertText.text,/^\nDesember 2026\n3 Desember 2026\n/);
+});
+
+
+test('editing updates only the chosen note, including when two notes share a timestamp and title',()=>{
+  const doc=documentFor([
+    ['HEADING_1','Desember 2026'],['HEADING_2','3 Desember 2026'],
+    ['HEADING_3','16:00 WIB · Topik'],['NORMAL_TEXT','Catatan lain'],
+    ['HEADING_3','16:00 WIB · Topik'],['NORMAL_TEXT','Isi lama 😀'],
+    ['NORMAL_TEXT','Baris kedua'],['NORMAL_TEXT',''],
+    ['HEADING_2','4 Desember 2026'],['HEADING_3','08:00 WIB · Besok'],['NORMAL_TEXT','Isi besok']
+  ]);
+  const entries=doc.body.content;
+  const start=entries[4].startIndex;
+  const requests=editNoteRequests(doc,start,'Judul baru','Isi baru\nBaris baru');
+  let text=' '+entries.map(row=>row.paragraph.elements[0].textRun.content).join('');
+  for(const request of requests){
+    if(request.deleteContentRange){
+      const {startIndex,endIndex}=request.deleteContentRange.range;
+      text=text.slice(0,startIndex)+text.slice(endIndex);
+    }else{
+      const {location,text:insert}=request.insertText;
+      text=text.slice(0,location.index)+insert+text.slice(location.index);
+    }
+  }
+  assert.match(text,/16:00 WIB · Topik\nCatatan lain\n16:00 WIB · Judul baru\nIsi baru\nBaris baru\n\n4 Desember 2026/);
+  assert.match(text,/08:00 WIB · Besok\nIsi besok\n$/);
+  assert.throws(()=>editNoteRequests(doc,entries[1].startIndex,'Salah','Salah'),/Catatan sudah berubah/);
 });

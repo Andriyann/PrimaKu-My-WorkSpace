@@ -12,7 +12,7 @@ import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
 import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
-import {listNotes,createNote} from '../lib/notes-doc.js';
+import {listNotes,createNote,updateNote} from '../lib/notes-doc.js';
 import {previewLinked} from '../lib/linked-sheet.js';
 import {createGoogleTask,completeGoogleTask,tasksForDay} from '../lib/calendar-tasks.js';
 import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/folders.js';
@@ -232,6 +232,13 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='notes'&&method==='GET'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuka Personal Notes.',403);
   return respond(res,200,await listNotes());
+ }
+ if(action==='note-edit'&&method==='POST'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk mengedit catatan.',403);
+  const b=body(req);
+  return respond(res,200,await updateNote({
+   start:b.start,revision:clean(b.revision,300),topic:clean(b.topic,200),note:clean(b.note,4000)
+  }));
  }
  if(action==='note-create'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menulis catatan.',403);
