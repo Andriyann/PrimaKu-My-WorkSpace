@@ -35,3 +35,15 @@ test('creating a task writes the selected list, date, and notes to Google Tasks'
   assert.deepEqual(await createGoogleTask({list:'team/list',title:'Follow-up',due:'2026-12-03',notes:'Catatan task'}),
     {id:'created',due:'2026-12-03'});
 });
+
+test('marking a task done patches the exact Google task and list',async t=>{
+  const {completeGoogleTask}=await import('../lib/calendar-tasks.js');
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    assert.equal(url,'https://tasks.googleapis.com/tasks/v1/lists/team%2Flist/tasks/test%2Ftask');
+    assert.equal(init.method,'PATCH');
+    assert.deepEqual(JSON.parse(init.body),{status:'completed'});
+    return Response.json({id:'test/task',status:'completed'});
+  });
+  await assert.rejects(completeGoogleTask({list:'list'}),/tidak valid/);
+  assert.deepEqual(await completeGoogleTask({list:'team/list',id:'test/task'}),{ok:true});
+});

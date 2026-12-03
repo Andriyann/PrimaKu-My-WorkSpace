@@ -115,3 +115,9 @@
 .spotify-player .toolbar { margin: 0; }
 .spotify-embed { min-width: 0; }
 .spotify-embed iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
+
+.dashboard-intro-stack, .dashboard-clock { display: grid; gap: 12px; }
+.dashboard-clock-time { font-size: clamp(1.45rem, 3vw, 2.6rem); font-weight: 750; font-variant-numeric: tabular-nums; }
+.dashboard-clock progress { width: 100%; accent-color: var(--accent); }
+.dashboard-clock p { margin: 0; }
+.dashboard-clock p:empty { display: none; }

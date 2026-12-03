@@ -7,7 +7,7 @@ import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../li
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote} from '../lib/keep.js';
 import {previewLinked} from '../lib/linked-sheet.js';
-import {createGoogleTask,tasksForDay} from '../lib/calendar-tasks.js';
+import {createGoogleTask,completeGoogleTask,tasksForDay} from '../lib/calendar-tasks.js';
 import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/folders.js';
 import {cfg,ADMIN_EMAIL,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
@@ -85,11 +85,15 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='profile'&&(method==='GET'||method==='POST')){
   return respond(res,200,await workspaceProfile(session(req).email,method==='POST'?body(req):undefined));
  }
+ if(action==='calendar-task-complete'&&method==='POST'){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menyelesaikan task.',403);
+  return respond(res,200,await completeGoogleTask(body(req)));
+ }
  if(action==='calendar-task-create'&&method==='POST')return respond(res,201,await createGoogleTask(body(req)));
  if(action==='calendar-tasks'&&method==='GET'){
   const {from,to}=dateRange({from:req.query.from||today(),to:req.query.to||req.query.from||today()});
   if(dateSerial(to)-dateSerial(from)>90)throw fail('Pilih rentang maksimal 91 hari');
-  return respond(res,200,await tasksForDay(from,to));
+  return respond(res,200,await tasksForDay(from,to,req.query.completed==='1'));
  }
  if(action==='linked-sheet'&&method==='GET'){
   const {items}=await workspaceFolders();
