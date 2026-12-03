@@ -351,6 +351,78 @@ function showSource(item,page=1,gid){
  sourceView={item,page,gid};
  return navigate('linked-sheet');
 }
+function sheetRowActions(target,row,cells,columns,refresh){
+ if(demo||accountEmail!=='andrian.wicaksono@primaku.com')return null;
+ return btn('Edit / Komentar',()=>{
+   const column=select('column',columns.map((label,i)=>({label,value:String(i)})),'0');
+   const operation=select('operation',[{label:'Edit nilai',value:'edit'},{label:'Tambah komentar',value:'comment'}],'edit');
+   const editor=div('');
+   let request=0,state=null;
+   const payload=()=>{
+     const i=Number(column.value);
+     return {source:target.source,gid:target.gid,row,column:i,
+       expected:Array.from({length:Math.max(cells.length,i+1)},(_,j)=>cells[j]??'')};
+   };
+   const form=h('form',{},field('Kolom',column),field('Tindakan',operation),editor);
+   submitForm(form,async v=>{
+     const entry=payload();
+     form.inert=true;
+     try{
+       if(v.operation==='comment'){
+         await api('sheet-comment',{...entry,comment:v.comment},true);
+         notify('Komentar ditambahkan ke sel di Google Sheets.');
+         return;
+       }
+       if(!state||state.readOnly)throw new Error('Pilih sel yang bisa diedit.');
+       await api('sheet-edit-cell',{...entry,value:v.value,before:state.value},true);
+       notify('Perubahan tersimpan di sheet sumber.');
+       await refresh();
+     }finally{form.inert=false;}
+   });
+   const save=form.querySelector('[type=submit]');
+   const load=async()=>{
+     const revision=++request;
+     state=null;
+     if(operation.value==='comment'){
+       const comment=textArea('comment','');
+       comment.required=true;
+       comment.maxLength=4000;
+       editor.replaceChildren(field('Komentar baru',comment));
+       save.disabled=false;
+       return;
+     }
+     save.disabled=true;
+     editor.replaceChildren(loading());
+     try{
+       const current=await api('sheet-cell',payload(),true);
+       if(revision!==request)return;
+       state=current;
+       if(current.readOnly){
+         editor.replaceChildren(p('Sel formula, hasil otomatis, atau format khusus dapat dikelola di Google Sheets.','muted'));
+         return;
+       }
+       const blank={value:'',label:'Kosong'};
+       const value=current.kind==='checkbox'
+         ?select('value',[blank,{value:'true',label:'Dicentang'},{value:'false',label:'Tidak dicentang'}],current.value)
+         :current.kind==='select'
+           ?select('value',[blank,...current.options],current.value)
+           :current.kind==='text'
+             ?textArea('value',current.value)
+             :input('value','',current.value,current.kind);
+       if(current.kind==='number')value.step='any';
+       value.maxLength=10000;
+       editor.replaceChildren(field('Nilai',value));
+       save.disabled=false;
+     }catch(e){
+       if(revision===request)editor.replaceChildren(errorBox(e,load));
+     }
+   };
+   column.addEventListener('change',load);
+   operation.addEventListener('change',load);
+   showModal('Edit atau komentari sel','Baris '+row+' · Perubahan disimpan langsung ke Google Sheets.',form);
+   void load();
+ },'small');
+}
 function renderSource(data){
  if(sourceView.gid==null){
    sourceView.gid=String(data.gid);
@@ -367,7 +439,8 @@ function renderSource(data){
  tabs.setAttribute('aria-label','Tab spreadsheet');
  tabs.addEventListener('change',()=>showSource(item,1,tabs.value));
  const grid=table(['Baris',...filterColumns(data.columns,key,refilter,column=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column}))],data.rows.map(({row,cells})=>[
-   row,...data.columns.map((_,i)=>cells[i]??'')
+   div('',row,div('',sheetRowActions({source:item.id,gid:String(data.gid)},row,cells,data.columns,()=>showSource(item,page,gid)))),
+   ...data.columns.map((_,i)=>cells[i]??'')
  ]));
  grid.classList.add('clinic-grid','source-grid');
  if(data.rows.length){
@@ -597,7 +670,8 @@ function renderClinics(d){
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,column=>api('clinics',{choiceColumn:column})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=cells[i]??'';
-   if(i===0&&d.source)return link(String(value),d.source+'&range=A'+row);
+   if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
+     div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
    if(i===7&&value)return badge(value);
    if(checks.has(i)&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
      const checked=String(value).toUpperCase()==='TRUE';

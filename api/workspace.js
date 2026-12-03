@@ -1,3 +1,4 @@
+import {sheetCellAction} from '../lib/sheet-actions.js';
 import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
@@ -7,7 +8,7 @@ import {listNotes,createNote} from '../lib/keep.js';
 import {previewLinked} from '../lib/linked-sheet.js';
 import {createGoogleTask,tasksForDay} from '../lib/calendar-tasks.js';
 import {workspaceFolders,removeWorkspaceItem,moveWorkspaceItem} from '../lib/folders.js';
-import {cfg,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
+import {cfg,ADMIN_EMAIL,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
 import {norm,teamOverview,keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
@@ -57,6 +58,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return respond(res,200,{...guestAggregate(summary),weekly,sentTotal,signedTotal});
  }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
+ const cellActions={'sheet-cell':'inspect','sheet-edit-cell':'edit','sheet-comment':'comment'};
+ if(method==='POST'&&Object.hasOwn(cellActions,action)){
+  if(session(req).email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk mengedit atau berkomentar.',403);
+  return respond(res,200,await sheetCellAction(body(req),cellActions[action]));
+ }
  if(action==='profile'&&(method==='GET'||method==='POST')){
   return respond(res,200,await workspaceProfile(session(req).email,method==='POST'?body(req):undefined));
  }
