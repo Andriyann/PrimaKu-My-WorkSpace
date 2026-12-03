@@ -35,8 +35,9 @@ test('One PP participation counts both groups before filtering and includes rows
     return Response.json({sheets:[{properties:{title:'Konfirmasi List One Price',sheetId:1,gridProperties:{rowCount:60,columnCount:3}}}]});
   });
   const result=await previewLinked('https://docs.google.com/spreadsheets/d/source/edit',1,'1',undefined,undefined,
-    {participation:'notJoined'},'Konfirmasi List One Price');
+    {participation:'notJoined',chartColumn:'auto'},'Konfirmasi List One Price');
   assert.deepEqual(result.participation,{joined:43,notJoined:1,unspecified:1});
   assert.deepEqual(result.rows,[{row:45,cells:['Klinik Tidak Ikut','CLIN-ABC','No']}]);
+  assert.deepEqual(result.chart,{column:2,rows:1,groups:[{label:'No',count:1}],other:0});
   assert.equal(result.total,1);
 });

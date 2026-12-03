@@ -168,3 +168,32 @@
 @media print {
   .print-report .acquisition-bar-chart { print-color-adjust: exact; }
 }
+
+.shell.menu-presentation { display: block; }
+.menu-presentation > .sidebar { display: none; }
+.menu-presentation .content { max-width: none; }
+.menu-presentation .workspace-heading .health-doodle { display: none; }
+.menu-presentation .print-ignore { display: none; }
+
+
+.vertical-chart { display: flex; gap: 8px; overflow-x: auto; padding: 8px 4px; }
+.vertical-bar {
+  display: grid; grid-template-rows: auto 140px minmax(38px, auto); gap: 5px; justify-items: center;
+  flex: 1 0 78px; min-width: 0; padding: 6px 3px; border: 0; border-radius: 8px;
+  color: var(--ink); background: transparent; text-align: center; font-size: 12px; font-weight: 600;
+  --bar-color: #2679d7;
+}
+button.vertical-bar { cursor: pointer; }
+button.vertical-bar:hover { background: var(--bg); }
+.vertical-bar svg { align-self: stretch; width: min(100%, 66px); height: 140px; overflow: visible; }
+.vertical-bar rect { fill: var(--bar-color); }
+.vertical-bar:nth-child(6n+2) { --bar-color: #d67d32; }
+.vertical-bar:nth-child(6n+3) { --bar-color: #349570; }
+.vertical-bar:nth-child(6n+4) { --bar-color: #8467d2; }
+.vertical-bar:nth-child(6n+5) { --bar-color: #c35580; }
+.vertical-bar:nth-child(6n+6) { --bar-color: #1690a2; }
+.vertical-bar span { overflow-wrap: anywhere; }
+@media print {
+  .print-report .vertical-chart { overflow: visible; break-inside: avoid; print-color-adjust: exact; }
+  .print-report .vertical-bar { flex-basis: 0; }
+}
