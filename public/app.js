@@ -551,6 +551,58 @@ function renderSource(data){
        btn('Berikutnya',()=>reload(page+1),'small',{disabled:!data.more}))))
  ];
 }
+function acquisitionPeriodDashboard(){
+ const holder=div('');
+ const load=async()=>{
+   holder.replaceChildren(loading());
+   try{
+     const {periods,metrics}=await api('acquisition-periods');
+     const periodName=period=>dateText(period.start)+' – '+dateText(period.end);
+     const periodFor=date=>periods.findIndex(period=>period.start<=date&&date<=period.end);
+     const todayIndex=periodFor(today());
+     const latestIndex=periods.reduce((best,period,i)=>period.start<=today()&&
+       (best<0||period.start>periods[best].start)?i:best,-1);
+     const initial=todayIndex>=0?todayIndex:latestIndex;
+     const date=input('periodDay','',todayIndex>=0?today():periods[initial]?.start||today(),'date');
+     date.setAttribute('aria-label','Tanggal dalam periode akuisisi');
+     const choices=select('period',[
+       {value:'all',label:'Semua periode dari sheet'},
+       ...periods.map((period,i)=>({value:String(i),label:periodName(period)}))
+     ],initial<0?'all':String(initial));
+     choices.setAttribute('aria-label','Periode akuisisi dari sheet tim');
+     const results=div('');
+     const paint=selection=>{
+       const indices=selection==='all'?periods.map((_,i)=>i):[Number(selection)];
+       const grid=table(['Metrik','Total di sheet',...indices.map(i=>periodName(periods[i]))],
+         metrics.map(metric=>[metric.label,metric.total==null?'—':number(metric.total),
+           ...indices.map(i=>metric.values[i]==null?'—':number(metric.values[i]))]));
+       grid.classList.add('clinic-grid');
+       grid.tabIndex=0;
+       grid.setAttribute('aria-label','Ringkasan akuisisi per periode');
+       results.replaceChildren(grid);
+     };
+     date.addEventListener('change',()=>{
+       const index=periodFor(date.value);
+       if(index<0){
+         choices.selectedIndex=-1;
+         results.replaceChildren(div('empty','Tanggal ini berada di luar periode yang tersedia di sheet tim.'));
+         return;
+       }
+       choices.value=String(index);
+       paint(choices.value);
+     });
+     choices.addEventListener('change',()=>{
+       if(choices.value!=='all')date.value=periods[Number(choices.value)].start;
+       paint(choices.value);
+     });
+     paint(choices.value);
+     holder.replaceChildren(div('toolbar',field('Tanggal acuan',date),field('Periode di sheet',choices),
+       btn('Muat ulang',load,'small')),results);
+   }catch(error){holder.replaceChildren(errorBox(error,load));}
+ };
+ if(!demo)void load();
+ return panel('Dashboard akuisisi','Dashboard Data Klinik · Spreadsheet tim',holder);
+}
 function renderFolders(data){
  const items=data.items||[];
  const folder=items.find(i=>i.id===currentFolder);
@@ -649,6 +701,7 @@ function renderFolders(data){
  return [heading(title,'Sheet dan file pekerjaan',folder?.removable&&!folder.fixed&&folder.parent==='root'?btn('Pindahkan folder',()=>move(folder),'small'):null,folder?.removable?btn('Hapus folder',()=>remove(folder),'small ghost'):null,btn('+ Dokumen Google',()=>add('Tautkan Docs, Sheets, atau Slides','https://docs.google.com/…'),'primary'),btn('+ Tautan folder Drive',()=>add('Tautkan folder Google Drive','https://drive.google.com/drive/folders/…')),btn('Unggah file',upload),btn('+ Subfolder',()=>add('Tambah subfolder')),btn('+ Tautan lain',()=>add('Tautkan file','https://'))),
  currentFolder==='acquisition'?panel('Pekerjaan akuisisi','',div('folder-grid',acquisitionPages.map(([id,label])=>btn(label,()=>navigate(id),'folder-card')),
    onePP?btn(onePP.name,()=>showSource(onePP),'folder-card'):null)):null,
+ currentFolder==='acquisition'&&!demo?acquisitionPeriodDashboard():null,
  folder&&folder.parent!=='root'?btn('← '+(items.find(i=>i.id===folder.parent)?.name||'Folder kerja'),()=>open(folder.parent),'small'):null,
  cards.length?div('folder-grid',cards):div('empty','Folder ini masih kosong.')].filter(Boolean);
 }
