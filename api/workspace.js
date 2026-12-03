@@ -1,3 +1,4 @@
+import {acquisitionClinicMatcher} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
 import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify,searchSpotify} from '../lib/spotify.js';
@@ -134,12 +135,31 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
    return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE')));
   }
   const range=dateRange(req.query);
+  const metric=clean(req.query.metric,100);
   const dateColumn=req.query.dateColumn===undefined?20:parseFilterColumn(req.query.dateColumn,31);
   const exactWeek=req.query.weekly==='1'&&range.from&&range.to&&[20,21].includes(dateColumn);
   const letter=col(dateColumn);
-  const [[header,...rows],rawDates]=await Promise.all([
+  const [[header,...rows],rawDates,metricData]=await Promise.all([
    values(team,tabs.clinic,'A1:AE','FORMATTED_VALUE'),
-   exactWeek?values(team,tabs.clinic,letter+'2:'+letter):[]
+   metric?values(team,tabs.clinic,'A2:AE'):exactWeek?values(team,tabs.clinic,letter+'2:'+letter):[],
+   metric?(async()=>{
+     const dashboard=readAcquisitionPeriods(await values(team,tabs.dashboard,'A1:60'),true);
+     const selected=dashboard.metrics.find(item=>item.label===metric);
+     const index=dashboard.periods.findIndex(period=>period.start===range.from&&period.end===range.to);
+     if(!selected||((range.from||range.to)&&index<0))throw fail('Metrik atau periode sudah berubah. Buka ulang Dashboard Akuisisi.',409);
+     const column=index>=0?dashboard.periods[index].column:dashboard.totalColumn;
+     let formula='';
+     if(column!==undefined){
+       const letter=col(column);
+       const rows=await values(team,tabs.dashboard,letter+selected.row+':'+letter+(selected.row+(norm(metric)==='follow-up'?3:0)),'FORMULA');
+       formula=rows[0]?.[0];
+       if(norm(metric)==='follow-up'&&!String(formula).includes(tabs.clinic)){
+         formula=rows.slice(1).map(row=>row[0]).filter(value=>String(value).includes(tabs.clinic)).join(' ');
+       }
+     }
+     const expected=index>=0?selected.values[index]:selected.total;
+     return {expected,match:acquisitionClinicMatcher(metric,range,formula)};
+   })():null
   ]);
   if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
    throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
@@ -147,11 +167,12 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const q=norm(clean(req.query.q,150)),status=norm(clean(req.query.status,100));
   const page=Math.max(1,Math.min(500,Number.parseInt(req.query.page)||1)),size=40;
   const filters=parseFilters(req.query.filters,31);
-  const found=rows.map((cells,index)=>({cells,row:index+2})).filter(({cells,row})=>
-   (exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status)&&matchesFilters(cells,filters));
+  const found=rows.map((cells,index)=>({cells,row:index+2,hits:metricData?.match(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
+   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&(!status||norm(cells[7])===status)&&matchesFilters(cells,filters));
   const columns=Array.from({length:31},(_,i)=>header[i]||col(i));
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
   return respond(res,200,{columns,statuses,total:found.length,page,size,
+   ...(metricData?{metricDetail:{expected:metricData.expected,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
    source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({
     cells,row,

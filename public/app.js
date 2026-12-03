@@ -250,6 +250,12 @@ function openPksWeek(weekly,signed){
  tableFilters.delete('clinics');
  return navigate('clinics');
 }
+function openAcquisitionMetric(metric,period){
+ clinicState={q:'',status:'',page:1,metric,
+   from:period?.start||'',to:period?.end||''};
+ tableFilters.delete('clinics');
+ return navigate('clinics');
+}
 function clickableKpi(card,action){
  return action?h('button',{class:'kpi-drill',type:'button',onclick:action},card):card;
 }
@@ -571,11 +577,14 @@ function acquisitionPeriodDashboard(){
      ],initial<0?'all':String(initial));
      choices.setAttribute('aria-label','Periode akuisisi dari sheet tim');
      const results=div('');
+     const metricButton=(label,count,period)=>count==null?'—':
+       btn(number(count),()=>openAcquisitionMetric(label,period),'small',
+         {'aria-label':'Buka klinik '+label+' · '+(period?periodName(period):'Total di sheet')});
      const paint=selection=>{
        const indices=selection==='all'?periods.map((_,i)=>i):[Number(selection)];
        const grid=table(['Metrik','Total di sheet',...indices.map(i=>periodName(periods[i]))],
-         metrics.map(metric=>[metric.label,metric.total==null?'—':number(metric.total),
-           ...indices.map(i=>metric.values[i]==null?'—':number(metric.values[i]))]));
+         metrics.map(metric=>[metric.label,metricButton(metric.label,metric.total),
+           ...indices.map(i=>metricButton(metric.label,metric.values[i],periods[i]))]));
        grid.classList.add('clinic-grid');
        grid.tabIndex=0;
        grid.setAttribute('aria-label','Ringkasan akuisisi per periode');
@@ -1028,10 +1037,18 @@ function renderClinics(d){
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
      dateControls(clinicState,range=>{
        const {from,to,dateColumn}=range;
-       clinicState={...clinicState,from,to,dateColumn,weekly:'',page:1};
+       clinicState={...clinicState,from,to,dateColumn,weekly:'',metric:'',page:1};
        navigate('clinics');
      },[14,20,21,24,25,26,27,29,30].map(i=>({value:String(i),label:d.columns[i]}))),
-     clinicState.weekly?p('Periode dan aturan hitung mengikuti Dashboard Data Klinik tim.','muted'):null,grid,
+     clinicState.weekly?p('Periode dan aturan hitung mengikuti Dashboard Data Klinik tim.','muted'):null,
+     d.metricDetail?div('notice',h('strong',{},clinicState.metric),
+       p(clinicState.from?dateText(clinicState.from)+' – '+dateText(clinicState.to):'Total di sheet'),
+       p(number(d.total)+' klinik cocok · '+number(d.metricDetail.matches)+' catatan cocok'+
+         (d.metricDetail.expected==null?'':' · '+number(d.metricDetail.expected)+' di Dashboard Data Klinik')),
+       btn('Hapus filter metrik',()=>{
+         clinicState={...clinicState,metric:'',from:'',to:'',page:1};
+         navigate('clinics');
+       },'small')):null,grid,
      div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),
        div('row',btn('←',()=>move(-1),'small',{disabled:d.page<=1}),
          btn('→',()=>move(1),'small',{disabled:d.page*d.size>=d.total}))))
