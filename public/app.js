@@ -1653,6 +1653,81 @@ function downloadRefundFile(file){
  download.remove();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+function drawRefundSignature(onUse){
+ const canvas=h('canvas',{class:'refund-signature-pad',width:720,height:260,'aria-label':'Kanvas tanda tangan'});
+ const ctx=canvas.getContext('2d');
+ if(!ctx){notify('Kanvas tidak tersedia di browser ini.',true);return;}
+ const strokes=[];
+ let pointer=null;
+ function paint(){
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.strokeStyle=ctx.fillStyle='#18222b';
+   ctx.lineWidth=4;
+   ctx.lineCap=ctx.lineJoin='round';
+   for(const stroke of strokes){
+     const [first,...rest]=stroke;
+     ctx.beginPath();
+     if(!rest.length){
+       ctx.arc(first.x,first.y,2,0,Math.PI*2);
+       ctx.fill();
+       continue;
+     }
+     ctx.moveTo(first.x,first.y);
+     for(const point of rest)ctx.lineTo(point.x,point.y);
+     ctx.stroke();
+   }
+   undo.disabled=clear.disabled=use.disabled=!strokes.length||pointer!==null;
+ }
+ const undo=btn('Urungkan',()=>{strokes.pop();paint();},'small');
+ const clear=btn('Bersihkan',()=>{strokes.length=0;paint();},'small');
+ const use=btn('Gunakan tanda tangan',()=>{
+   if(!strokes.length||pointer!==null)return;
+   let left=canvas.width,right=0,top=canvas.height,bottom=0;
+   for(const stroke of strokes)for(const {x,y} of stroke){
+     left=Math.min(left,x);
+     right=Math.max(right,x);
+     top=Math.min(top,y);
+     bottom=Math.max(bottom,y);
+   }
+   const x=Math.max(0,Math.floor(left)-9),y=Math.max(0,Math.floor(top)-9);
+   const width=Math.min(canvas.width,Math.ceil(right)+9)-x;
+   const height=Math.min(canvas.height,Math.ceil(bottom)+9)-y;
+   const scale=Math.min(1,360/Math.max(width,height));
+   const output=h('canvas',{width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))});
+   output.getContext('2d').drawImage(canvas,x,y,width,height,0,0,output.width,output.height);
+   onUse(output.toDataURL('image/png'));
+   modal.close();
+ },'primary');
+ function point(event){
+   const rect=canvas.getBoundingClientRect();
+   return {x:Math.max(0,Math.min(canvas.width,(event.clientX-rect.left)*canvas.width/rect.width)),
+     y:Math.max(0,Math.min(canvas.height,(event.clientY-rect.top)*canvas.height/rect.height))};
+ }
+ canvas.addEventListener('pointerdown',event=>{
+   if(pointer!==null||event.button!==0)return;
+   event.preventDefault();
+   pointer=event.pointerId;
+   canvas.setPointerCapture(pointer);
+   strokes.push([point(event)]);
+   paint();
+ });
+ canvas.addEventListener('pointermove',event=>{
+   if(event.pointerId!==pointer)return;
+   const samples=event.getCoalescedEvents?.();
+   strokes.at(-1).push(...(samples?.length?samples:[event]).map(point));
+   paint();
+ });
+ function finish(event){
+   if(event.pointerId!==pointer)return;
+   if(event.type==='pointerup')strokes.at(-1).push(point(event));
+   pointer=null;
+   paint();
+ }
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,finish);
+ paint();
+ showModal('Gambar tanda tangan','Gunakan mouse, trackpad, atau layar sentuh.',
+   div('refund-signature-drawing',canvas,div('row',undo,clear),div('form-footer',btn('Batal',()=>modal.close(),'small'),use)));
+}
 function renderRefund(data){
  const signatureKey='mw-refund-signature:'+accountEmail;
  const imageKey=signatureKey+':form-image';
@@ -1796,7 +1871,12 @@ function renderRefund(data){
      form),
    panel('Signature','Signature teks ditambahkan di akhir email. Gambar tanda tangan masuk ke kolom Diajukan di form Word.',
      field('Signature email',signature),field('Nama pengaju',submitter),
-     field('Gambar tanda tangan (PNG atau JPG)',signatureFile),signaturePreview,
+     btn('Gambar tanda tangan',()=>drawRefundSignature(image=>{
+       formSignature=image;
+       signatureFile.value='';
+       paintSignature();
+     }),'small'),
+     field('Atau unggah gambar (PNG atau JPG)',signatureFile),signaturePreview,
      div('row',btn('Simpan signature',()=>{
        localStorage.setItem(signatureKey,signature.value.trim());
        localStorage.setItem(signatureKey+':name',submitter.value.trim());

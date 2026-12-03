@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 18:55 WIB — Menambahkan kanvas untuk menggambar tanda tangan langsung di alat refund.
 - 2026-12-03 18:52 WIB — Menambahkan pencarian email PrimaKu, CC, kirim langsung lewat Gmail, nominal rupiah, dan tanda tangan pada form refund.
 - 2026-12-03 18:40 WIB — Menambahkan alat refund CS dengan form Word, signature email, dan persiapan draft Gmail.
 - 2026-12-03 18:24 WIB — Menambahkan pintasan WhatsApp Web dan pengingat agenda 10 menit serta task belum selesai.

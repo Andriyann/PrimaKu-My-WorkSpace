@@ -209,3 +209,15 @@ button.vertical-bar:hover { background: var(--bg); }
 .reminder-list .list { max-height: 280px; overflow-y: auto; }
 
 .refund-signature-preview { max-width: 200px; max-height: 90px; object-fit: contain; background: white; border-radius: 8px; }
+
+.refund-signature-drawing { display: grid; gap: 12px; }
+.refund-signature-pad {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  outline: 1px solid var(--line);
+  background: linear-gradient(#e3e9ee, #e3e9ee) center 80% / 88% 1px no-repeat, #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
