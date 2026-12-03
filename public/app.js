@@ -661,16 +661,37 @@ function renderCalendar(d){
    panel('Agenda terhubung','Google Calendar',dateControls({from:day,to},range=>{
      viewDates.set('calendar',range);navigate('calendar');
    }),search,list),
-   panel('Task pada rentang yang sama','Google Tasks',d.tasks.error?errorBox(d.tasks.error,()=>navigate('calendar')):taskMeetingTable(d.tasks.rows))];
+   panel('Task pada rentang yang sama','Google Tasks',d.tasks.error?errorBox(d.tasks.error,()=>navigate('calendar')):[
+     btn('+ Task baru',()=>newGoogleTask(d.tasks.lists||[],day),'small'),taskMeetingTable(d.tasks.rows)])];
 }
 function taskMeetingTable(rows){
  return table(['Task','Daftar','Tanggal','Aksi'],rows.map(task=>[
    task.title,task.list,dateText(task.due),btn('Jadwalkan meeting',()=>newEvent(task),'small')
  ]));
 }
+function newGoogleTask(lists,day){
+ if(!lists.length){notify('Buat daftar di Google Tasks terlebih dahulu.',true);return;}
+ const title=input('title','Tambahkan judul');
+ title.required=true;
+ title.maxLength=1024;
+ const date=input('due','',day,'date');
+ date.required=true;
+ const note=textArea('notes','','Deskripsi atau tautan Google Drive');
+ note.maxLength=8192;
+ const list=select('list',lists.map(item=>({value:item.id,label:item.title})),lists[0].id);
+ const form=h('form',{},div('form-grid',field('Judul',title,true),field('Tanggal',date),
+   field('Daftar task',list),field('Deskripsi atau tautan',note,true)));
+ showModal('Task baru','Tugas disimpan langsung ke Google Tasks akun kerja PrimaKu.',
+   submitForm(form,async values=>{
+     const task=await api('calendar-task-create',values,true);
+     viewDates.set('calendar-tasks',{from:task.due,to:task.due});
+     await navigate('calendar-tasks');
+     notify('Task tersimpan di Google Tasks.');
+   },'Simpan task'));
+}
 function renderTaskRange(d){
  return [
-   heading('Google Tasks','Task aktif berdasarkan tanggal jatuh tempo'),
+   heading('Google Tasks','Task aktif berdasarkan tanggal',btn('+ Task baru',()=>newGoogleTask(d.lists||[],taskDates().from),'primary')),
    panel('Daftar task','Google Tasks',dateControls(taskDates(),range=>{
      viewDates.set('calendar-tasks',range);navigate('calendar-tasks');
    }),taskMeetingTable(d.rows))
