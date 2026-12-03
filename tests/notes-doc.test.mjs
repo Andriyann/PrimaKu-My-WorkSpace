@@ -69,3 +69,25 @@ test('editing updates only the chosen note, including when two notes share a tim
   assert.match(text,/08:00 WIB · Besok\nIsi besok\n$/);
   assert.throws(()=>editNoteRequests(doc,entries[1].startIndex,'Salah','Salah'),/Catatan sudah berubah/);
 });
+
+
+test('notes round-trip emphasis with UTF-16 offsets after emoji',()=>{
+  const doc=documentFor([
+    ['HEADING_1','Desember 2026'],['HEADING_2','3 Desember 2026'],
+    ['HEADING_3','16:00 WIB · Topik'],['NORMAL_TEXT','😀 Selesai']
+  ]);
+  const [heading,body]=doc.body.content.slice(-2);
+  body.paragraph.elements=[
+    {textRun:{content:'😀 '}},
+    {textRun:{content:'Selesai\n',textStyle:{bold:true,strikethrough:true}}}
+  ];
+  const spans=[{start:3,end:10,marks:['bold','strikethrough']}];
+  assert.deepEqual(readDocNotes(doc,true)[0].slice(2),['😀 Selesai',heading.startIndex,spans]);
+  const [clear]=editNoteRequests(doc,heading.startIndex,'Topik','😀 Selesai',[]);
+  assert.deepEqual(clear.updateTextStyle.textStyle,{bold:false,italic:false,underline:false,strikethrough:false});
+  const docRequests=noteRequests(doc,'Baru','😀 Selesai',now,spans);
+  const start=docRequests[0].insertText.location.index+docRequests[0].insertText.text.indexOf('😀');
+  assert.deepEqual(docRequests.at(-1).updateTextStyle,{
+    range:{startIndex:start+3,endIndex:start+10},textStyle:{bold:true,strikethrough:true},fields:'bold,strikethrough'
+  });
+});

@@ -224,3 +224,6 @@ button.vertical-bar:hover { background: var(--bg); }
 }
 
 .notice.success{background:var(--accent-soft);border-color:var(--line);color:var(--accent)}
+
+.note-editor{min-height:9rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.note-toolbar{flex-wrap:wrap;margin-bottom:8px}

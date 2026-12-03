@@ -237,14 +237,14 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk mengedit catatan.',403);
   const b=body(req);
   return respond(res,200,await updateNote({
-   start:b.start,revision:clean(b.revision,300),topic:clean(b.topic,200),note:clean(b.note,4000)
+   start:b.start,revision:clean(b.revision,300),topic:clean(b.topic,200),note:clean(b.note,4000),formats:b.formats
   }));
  }
  if(action==='note-create'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menulis catatan.',403);
   const b=body(req),title=clean(b.topic,200),text=clean(b.note,4000);
   if(!title||!text)throw fail('Topik dan catatan wajib');
-  return respond(res,201,{ok:true,...await createNote(title,text)});
+  return respond(res,201,{ok:true,...await createNote(title,text,b.formats)});
  }
  if(action==='calendar'&&method==='GET'){const day=clean(req.query.day,10)||today();dateSerial(day);const range=dateRange({from:day,to:req.query.to});if(range.to&&dateSerial(range.to)-dateSerial(day)>90)throw fail('Pilih rentang maksimal 91 hari');const begin=new Date(day+'T00:00:00+07:00'),end=range.to?new Date(Date.parse(range.to+'T00:00:00+07:00')+86400000):new Date(+begin+7*86400000);const q=new URLSearchParams({timeMin:begin.toISOString(),timeMax:end.toISOString(),singleEvents:'true',orderBy:'startTime',timeZone:TZ,maxResults:'250'});let all=[],page;do{if(page)q.set('pageToken',page);const r=await google(calendarUrl('?'+q));all.push(...(r.items||[]));page=r.nextPageToken;}while(page&&all.length<1000);return respond(res,200,{rows:all.map(eventDetails)}); }
  if(action==='calendar-guests'&&method==='GET')return respond(res,200,await directoryGuests(req.query.q));

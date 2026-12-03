@@ -2090,6 +2090,96 @@ function renderRefund(data){
        paintSignature();
      },'small')))];
 }
+const noteMarks={bold:'b',italic:'i',underline:'u',strikethrough:'s'};
+function noteTextParts(text,formats=[]){
+ let start=0;
+ const parts=[];
+ for(const run of formats){
+   parts.push(text.slice(start,run.start));
+   let styled=text.slice(run.start,run.end);
+   for(const mark of run.marks)if(noteMarks[mark])styled=h(noteMarks[mark],{},styled);
+   parts.push(styled);
+   start=run.end;
+ }
+ parts.push(text.slice(start));
+ return parts;
+}
+
+function noteEditor(text,formats){
+ const editor=h('div',{class:'input note-editor',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Isi catatan'},
+   noteTextParts(text,formats));
+ let cursor;
+ function remember(){
+   const selection=getSelection();
+   if(selection.rangeCount&&editor.contains(selection.anchorNode)&&editor.contains(selection.focusNode))cursor=selection.getRangeAt(0).cloneRange();
+ }
+ for(const event of ['keyup','mouseup','blur','input'])editor.addEventListener(event,remember);
+ function command(name,value){
+   editor.focus();
+   const selection=getSelection();
+   if(cursor&&editor.contains(cursor.commonAncestorContainer)){
+     selection.removeAllRanges();
+     selection.addRange(cursor);
+   }
+   document.execCommand(name,false,value);
+   remember();
+ }
+ const toolbar=div('row note-toolbar');
+ for(const [label,mark] of [['Tebal','bold'],['Miring','italic'],['Garis bawah','underline'],['Coret','strikethrough']]){
+   const icon=h(noteMarks[mark],{}, {bold:'B',italic:'I',underline:'U',strikethrough:'S'}[mark]);
+   toolbar.append(btn(icon,()=>command(mark),'small',{title:label,'aria-label':label,onmousedown:event=>event.preventDefault()}));
+ }
+ const emojis=select('note-emoji',[{label:'Tambah emoji',value:''},'😊','✨','✅','📌','💡','❤️','🎉']);
+ emojis.setAttribute('aria-label','Sisipkan emoji');
+ emojis.addEventListener('change',()=>{if(emojis.value)command('insertText',emojis.value);emojis.value='';});
+ toolbar.append(emojis);
+ editor.addEventListener('paste',event=>{
+   event.preventDefault();
+   document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));
+ });
+ editor.addEventListener('drop',event=>event.preventDefault());
+
+ function read(){
+   let text='';
+   const formats=[];
+   function append(value,active=[]){
+     const start=text.length;
+     text+=value.replace(/\u00a0/g,' ').replace(/[\x00-\x08\x0B-\x1F\uE000-\uF8FF]/g,'');
+     const marks=Object.keys(noteMarks).filter(mark=>active.includes(mark));
+     if(text.length>start&&marks.length){
+       const previous=formats.at(-1);
+       if(previous?.end===start&&previous.marks.join()===marks.join())previous.end=text.length;
+       else formats.push({start,end:text.length,marks});
+     }
+   }
+   function visit(node,active=[]){
+     if(node.nodeType===Node.TEXT_NODE){append(node.data,active);return;}
+     if(node.nodeType!==Node.ELEMENT_NODE)return;
+     if(node.tagName==='BR'){
+       if(node.nextSibling||node.parentNode.childNodes.length===1)append('\n');
+       return;
+     }
+     if(['DIV','P'].includes(node.tagName)&&node!==editor&&text&&!text.endsWith('\n'))append('\n');
+     const style=node.style;
+     const decoration=style.textDecorationLine||style.textDecoration;
+     const next=[
+       ...active,
+       ...(['B','STRONG'].includes(node.tagName)||['bold','700'].includes(style.fontWeight)?['bold']:[]),
+       ...(['I','EM'].includes(node.tagName)||style.fontStyle==='italic'?['italic']:[]),
+       ...(node.tagName==='U'||decoration.includes('underline')?['underline']:[]),
+       ...(['S','STRIKE','DEL'].includes(node.tagName)||decoration.includes('line-through')?['strikethrough']:[])
+     ];
+     for(const child of node.childNodes)visit(child,next);
+     if(['DIV','P'].includes(node.tagName)&&node!==editor&&node.nextSibling&&!text.endsWith('\n'))append('\n');
+   }
+   visit(editor);
+   const offset=text.length-text.trimStart().length,end=text.trimEnd().length;
+   return {note:text.trim(),formats:formats.flatMap(run=>run.start>=end||run.end<=offset?[]:
+     [{start:Math.max(run.start,offset)-offset,end:Math.min(run.end,end)-offset,marks:run.marks}])};
+ }
+ return {editor,toolbar,read};
+}
+
 function renderNotes(d){
  const rows=d.error?[]:filterByDate(d.rows,getDates('notes'),row=>row[0]);
  const monthName=new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Jakarta'});
@@ -2101,7 +2191,7 @@ function renderNotes(d){
  const paint=()=>{
    const query=search.value.trim().toLowerCase();
    const months=new Map();
-   for(const [created,title,text,start] of rows){
+   for(const [created,title,text,start,formats] of rows){
      if(query&&![title,text].some(value=>String(value).toLowerCase().includes(query)))continue;
      const date=new Date(created);
      if(!Number.isFinite(+date))continue;
@@ -2109,8 +2199,8 @@ function renderNotes(d){
      if(!months.has(month))months.set(month,new Map());
      const days=months.get(month);
      if(!days.has(day))days.set(day,[]);
-     days.get(day).push(div('note',h('small',{},time.format(date)+' WIB'),h('strong',{},title),h('p',{class:'note-text'},text),
-       d.revision&&start&&!demo&&!menuPresentation?btn('Edit',()=>newNote({title,text,start,revision:d.revision}),'small'):null));
+     days.get(day).push(div('note',h('small',{},time.format(date)+' WIB'),h('strong',{},title),h('p',{class:'note-text'},noteTextParts(text,formats)),
+       d.revision&&start&&!demo&&!menuPresentation?btn('Edit',()=>newNote({title,text,start,formats,revision:d.revision}),'small'):null));
    }
    results.replaceChildren(...(months.size?[...months].map(([month,days])=>h('section',{class:'notes-month'},
      h('h3',{},month),[...days].map(([day,notes])=>div('notes-day',h('h4',{},day),div('note-grid',notes))))):
@@ -2126,14 +2216,15 @@ function renderNotes(d){
 }
 function newNote(existing){
  const topic=input('topic','Topik catatan',existing?.title||'');
- const note=textArea('note',existing?.text||'');
+ const note=noteEditor(existing?.text||'',existing?.formats);
  topic.required=true;
  topic.maxLength=200;
- note.required=true;
- note.maxLength=4000;
- const form=h('form',{},div('form-grid',field('Topik',topic,true),field('Catatan',note,true)));
+ const form=h('form',{},div('form-grid',field('Topik',topic,true),div('field wide',h('label',{},'Catatan'),note.toolbar,note.editor)));
  showModal(existing?'Edit catatan':'Catatan pribadi',existing?'Perubahan langsung disimpan di Google Docs.':'Disimpan di Google Docs pada bagian tanggal hari ini.',submitForm(form,async values=>{
-   await api(existing?'note-edit':'note-create',existing?{...values,start:existing.start,revision:existing.revision}:values,true);
+   const {note:text,formats}=note.read();
+   if(!text||text.length>4000)throw new Error('Isi catatan harus berisi 1–4.000 karakter.');
+   await api(existing?'note-edit':'note-create',{topic:values.topic,note:text,formats,
+     ...(existing?{start:existing.start,revision:existing.revision}:{})},true);
    notify('Catatan disimpan di Google Docs.');
    await navigate('notes');
  }));
