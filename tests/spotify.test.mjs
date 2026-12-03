@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {finishSpotify,spotifyStatus,startSpotify} from '../lib/spotify.js';
+import {finishSpotify,spotifyStatus,startSpotify,searchSpotify} from '../lib/spotify.js';
 
 test('Spotify OAuth binds the callback to the workspace user and stores only profile details',async t=>{
   Object.assign(process.env,{SPOTIFY_CLIENT_ID:'client',SESSION_SECRET:'a'.repeat(32)});
@@ -14,11 +14,19 @@ test('Spotify OAuth binds the callback to the workspace user and stores only pro
 
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     if(url.endsWith('/token')){
+      if(options.body.get('grant_type')==='refresh_token'){
+        assert.equal(options.body.get('refresh_token'),'private-refresh-token');
+        return Response.json({access_token:'private-access-token'});
+      }
       assert.equal(options.body.get('code'),'code');
       assert.ok(options.body.get('code_verifier'));
-      return Response.json({access_token:'private-access-token'});
+      return Response.json({access_token:'private-access-token',refresh_token:'private-refresh-token'});
     }
     assert.equal(options.headers.Authorization,'Bearer private-access-token');
+    if(url.includes('/search?')){
+      assert.equal(new URL(url).searchParams.get('q'),'jazz piano');
+      return Response.json({tracks:{items:[null,{id:'abcdefghijklmnopqrstuv',name:'Jazz',artists:[{name:'Artist'}]}]}});
+    }
     return Response.json({id:'spotify-user',display_name:'My Spotify'});
   });
   assert.equal(await finishSpotify(req,res,email),'/?spotify=connected');
@@ -29,4 +37,10 @@ test('Spotify OAuth binds the callback to the workspace user and stores only pro
   const request={headers:{cookie:profileCookie}};
   assert.deepEqual(spotifyStatus(request,email).profile,{id:'spotify-user',name:'My Spotify'});
   assert.equal(spotifyStatus(request,'other@example.com').profile,null);
+  const searchRequest={query:{q:'jazz piano'},headers:{cookie:profileCookie+'; '+res['Set-Cookie'][2].split(';')[0]}};
+  assert.ok(!searchRequest.headers.cookie.includes('private-refresh-token'));
+  await assert.rejects(searchSpotify(searchRequest,res,'other@example.com'),/Hubungkan ulang/);
+  assert.deepEqual(await searchSpotify(searchRequest,res,email),{
+    items:[{uri:'spotify:track:abcdefghijklmnopqrstuv',name:'Jazz',detail:'Artist'}]
+  });
 });

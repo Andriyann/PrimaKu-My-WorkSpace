@@ -715,7 +715,18 @@ function spotifyPlayer(){
  mediaInput.setAttribute('aria-label','Link lagu, album, atau playlist Spotify');
  const form=h('form',{class:'toolbar'},mediaInput,h('button',{type:'submit',class:'btn small'},'Muat'));
  let controller,media=initial,active=true;
- const wrap=div('spotify-player',form,holder,div('row',toggle,lyrics,state));
+ const search=input('spotify-query','Cari judul lagu, artis, album, atau playlist');
+ search.setAttribute('aria-label','Cari di Spotify');
+ search.required=true;
+ search.minLength=2;
+ search.maxLength=150;
+ const type=select('spotify-type',[{value:'track',label:'Lagu'},{value:'album',label:'Album'},{value:'playlist',label:'Playlist'}],'track');
+ type.setAttribute('aria-label','Jenis hasil Spotify');
+ const searchButton=h('button',{type:'submit',class:'btn primary small'},'Cari Spotify');
+ const searchForm=h('form',{class:'toolbar'},search,type,searchButton);
+ const results=div('spotify-results');
+ results.setAttribute('aria-live','polite');
+ const wrap=div('spotify-player',demo?null:searchForm,results,form,holder,div('row',toggle,lyrics,state));
  const load=next=>{
    media=next;
    lyrics.href=next.url;
@@ -730,6 +741,28 @@ function spotifyPlayer(){
    localStorage.setItem(selectedKey,next.uri);
    mediaInput.value='';
    load(next);
+ });
+ searchForm.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(searchButton.disabled)return;
+   searchButton.disabled=true;
+   results.replaceChildren(p('Mencari di Spotify…','muted'));
+   try{
+     const {items}=await api('spotify-search',{q:search.value,type:type.value});
+     results.replaceChildren(...(items.length?items.map(item=>div('metric-line',
+       div('',h('strong',{},item.name),item.detail?p(item.detail,'muted'):null),
+       btn('Muat ke pemutar',()=>{
+         const next=spotifyMedia(item.uri);
+         if(!next)return;
+         localStorage.setItem(selectedKey,next.uri);
+         load(next);
+         results.replaceChildren(p(item.name+' siap diputar.','muted'));
+         if(!toggle.disabled)toggle.focus();
+       },'small'))):[p('Hasil Spotify tidak ditemukan.','muted')]));
+   }catch(error){
+     results.replaceChildren(p(error.message,'muted'));
+     if(error.message.includes('Hubungkan ulang'))results.append(h('a',{class:'btn small',href:'/api/workspace?action=spotify-connect'},'Hubungkan ulang Spotify'));
+   }finally{searchButton.disabled=false;}
  });
  disposeSpotifyPlayer=()=>{
    active=false;
