@@ -1819,6 +1819,8 @@ function renderPksAutomation(){
    panel('Data partner','Nomor perjanjian dibuat otomatis. Masa berlaku satu tahun sejak tanggal efektif.',form)];
 }
 let refundSaveQueue=Promise.resolve();
+const refundSubjectDate=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'long',year:'numeric'});
+const defaultRefundSubject=(date=new Date())=>'Refund Vaccine - '+refundSubjectDate.format(date);
 function renderRefund(data){
  const signatureKey='mw-refund-signature:'+accountEmail;
  const imageKey=signatureKey+':form-image';
@@ -1860,7 +1862,7 @@ function renderRefund(data){
  const salutation=input('salutation','Contoh: Bu Indira','Bu Indira');
  salutation.maxLength=100;
  salutation.defaultValue=salutation.value;
- const subject=input('subject','','Pengajuan Refund');
+ const subject=input('subject','',defaultRefundSubject());
  subject.maxLength=180;
  subject.defaultValue=subject.value;
  const message=textArea('message');
@@ -1889,11 +1891,16 @@ function renderRefund(data){
      h('option',{value:String(index)},[record.fields.clinic||record.fields.name||'Refund',record.sentId?'Terkirim':'Riwayat lama',
        new Date(record.savedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})].join(' · '))));
  }
- function restoreDraft(record){
+ function restoreDraft(record,replay=false){
    if(!record)return;
    for(const [key,value] of Object.entries(record.fields)){
      const control=form.elements.namedItem(key);
      if(control)control.value=value;
+   }
+   if(!subject.value||subject.value==='Pengajuan Refund'){
+     subject.value=defaultRefundSubject(replay?new Date():new Date(record.savedAt));
+   }else if(replay&&/^Refund Vaccine - \d{2} \p{L}+ \d{4}$/u.test(subject.value)){
+     subject.value=defaultRefundSubject();
    }
    if(record.fields.submitterName)submitter.value=record.fields.submitterName;
    recipient.restore(record.to);
@@ -1927,6 +1934,7 @@ function renderRefund(data){
    }
  }
  function resetSentForm(){
+   subject.defaultValue=defaultRefundSubject();
    form.reset();
    recipient.restore([]);
    cc.restore([]);
@@ -1956,7 +1964,7 @@ function renderRefund(data){
  showHistory();
  historySelect.addEventListener('change',()=>{
    if(historySelect.value==='')return;
-   restoreDraft(history[Number(historySelect.value)]);
+   restoreDraft(history[Number(historySelect.value)],true);
    proof.value='';
    scheduleDraft();
  });
