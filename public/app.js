@@ -449,6 +449,58 @@ function sheetRowActions(target,row,cells,columns,refresh){
    void load();
  },'small');
 }
+function reviewOnePPClinic(clinic,refresh){
+ const code=input('code','Isi ClinicCode dari data klinik');
+ code.required=true;
+ code.maxLength=80;
+ const form=h('form',{},
+   p(clinic.address||'Alamat belum tercatat di Data Klinik.','muted'),
+   field('ClinicCode',code),
+   field('AE',input('ae','',clinic.ae)),
+   field('No HP',input('phone','',clinic.phone,'tel')),
+   field('Giveaway',select('giveaway',[{value:'',label:'Belum ditentukan'},'Yes','No'])),
+   field('Join One Price',h('input',{class:'input',value:'Yes',readonly:''})),
+   field('Catatan',textArea('note')));
+ showModal(clinic.name,'Periksa data sebelum memasukkannya ke Konfirmasi List One Price.',
+   submitForm(form,async fields=>{
+     await api('one-pp-review',{...fields,row:clinic.row,key:clinic.key},true);
+     notify('Klinik tersimpan di Konfirmasi List One Price.');
+     await refresh();
+   },'Simpan ke One PP'));
+}
+function onePPReviewNotice(refreshTable){
+ const holder=div('');
+ const details=h('details',{class:'notice'});
+ const content=div('');
+ const search=input('onePPQuery','Cari klinik yang perlu divalidasi');
+ search.setAttribute('aria-label','Cari klinik yang perlu divalidasi');
+ const list=div('');
+ content.append(search,list);
+ const refresh=async()=>{
+   try{
+     const {candidates}=await api('one-pp-review');
+     const paint=()=>{
+       const query=search.value.trim().toLowerCase();
+       const matches=candidates.filter(clinic=>(clinic.name+' '+clinic.address).toLowerCase().includes(query));
+       list.replaceChildren(...(matches.length?[
+         ...matches.slice(0,20).map(clinic=>div('metric-line',div('',h('strong',{},clinic.name),
+           p(clinic.address||'Baris '+clinic.row,'muted'),
+           clinic.ambiguous?p('Nama ganda di Data Klinik. Periksa identitas di sheet sumber.','muted'):null),
+           canEditSheets()?btn('Validasi & masukkan',()=>reviewOnePPClinic(clinic,refreshTable||refresh),
+             'small',{disabled:clinic.ambiguous}):null)),
+         ...(matches.length>20?[p('Menampilkan 20 hasil. Gunakan pencarian untuk menemukan klinik lain.','muted')]:[])
+       ]:[p('Klinik tidak ditemukan.','muted')]));
+     };
+     search.oninput=paint;
+     details.className='notice'+(candidates.length?' warn':'');
+     details.replaceChildren(h('summary',{},number(candidates.length)+' klinik perlu validasi One PP'),content);
+     paint();
+     holder.replaceChildren(...(candidates.length?[details]:[div('notice','Semua klinik yang tercentang 1PP sudah tercatat berdasarkan nama klinik.')]));
+   }catch(e){holder.replaceChildren(errorBox(e,refresh));}
+ };
+ if(!demo)void refresh();
+ return holder;
+}
 function renderSource(data){
  if(sourceView.gid==null){
    sourceView.gid=String(data.gid);
@@ -477,6 +529,7 @@ function renderSource(data){
    btn('← Kembali ke folder',()=>navigate('folders'),'small'),
    heading(item.name,data.title,addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>showSource(item,page,gid)),link('Buka Google Sheets ↗',data.source,'btn')),
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
+     item.id==='one-pp'?onePPReviewNotice(()=>showSource(item,page,gid)):null,
      div('toolbar',tabs,btn('Muat ulang',()=>showSource(item,page,gid),'small'),resetFilters(key,refilter)),
      data.columns.length?dateControls(getDates(key),range=>{viewDates.set(key,range);refilter();},
        data.columns.map((label,i)=>({value:String(i),label}))):null,
@@ -905,6 +958,7 @@ function renderClinics(d){
  const move=step=>{clinicState.page+=step;navigate('clinics');};
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+   onePPReviewNotice(),
    panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua 31 kolom',
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
      dateControls(clinicState,range=>{

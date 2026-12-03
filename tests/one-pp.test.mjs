@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
+import {ADMIN_EMAIL} from '../lib/config.js';
+
+test('One PP review only appends a validated checked clinic and prevents repeat saves',async t=>{
+  Object.assign(process.env,{GOOGLE_CLIENT_ID:'client',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_REFRESH_TOKEN:'refresh',TEAM_SHEET_ID:'team'});
+  const target=[[],[],['No','ClinicCode','StoreName','Giveaway','Join One Price','AE','No HP','Catatan'],
+    [1,'CLIN-1','Klinik Lama']];
+  const source=[['Nama Faskes','Alamat','Domisili','No Telpon','AE','1PP'],
+    ['KLINIK LAMA','Alamat 1','Bandung','0811','AE 1','TRUE'],
+    ['Klinik Baru','Alamat 2','Bogor','0812','AE 2','TRUE'],
+    ['Klinik Biasa','Alamat 3','Depok','0813','AE 3','FALSE']];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'token',expires_in:3600});
+    if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email:ADMIN_EMAIL,email_verified:true});
+    const path=decodeURIComponent(new URL(url).pathname);
+    if(path.includes('/team/values/'))return Response.json({values:source});
+    if(path.endsWith(':append')){
+      assert.match(path,/'Konfirmasi List One Price'!A3:H:append$/);
+      assert.equal(new URL(url).searchParams.get('valueInputOption'),'RAW');
+      const [row]=JSON.parse(options.body).values;
+      assert.deepEqual(row,[2,'CLIN-2','Klinik Baru','No','Yes','AE Baru','0812','Sudah dicek']);
+      target.push(row);
+      return Response.json({updates:{updatedRange:'Konfirmasi List One Price!A5:H5'}});
+    }
+    if(path.includes('/values/'))return Response.json({values:target});
+    return Response.json({sheets:[{properties:{title:'Konfirmasi List One Price',sheetId:1,gridProperties:{columnCount:9}}}]});
+  });
+  const {candidates}=await onePPReview();
+  assert.deepEqual(candidates.map(clinic=>clinic.name),['Klinik Baru']);
+  const {row,key}=candidates[0];
+  const entry={row,key,code:'CLIN-2',ae:'AE Baru',phone:'0812',giveaway:'No',note:'Sudah dicek'};
+  await assert.rejects(saveOnePPClinic({...entry,code:'CLIN-1'}),/sudah ada/);
+  assert.equal(target.length,4);
+  assert.equal((await saveOnePPClinic(entry)).ok,true);
+  await assert.rejects(saveOnePPClinic(entry),/sudah terdaftar/);
+  assert.deepEqual((await onePPReview()).candidates,[]);
+});
