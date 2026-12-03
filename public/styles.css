@@ -99,3 +99,9 @@
 .guest-results{display:grid;gap:3px;max-height:190px;overflow:auto}
 .guest-results .btn{justify-content:flex-start;text-align:left;white-space:normal}
 .guest-person{display:grid;min-width:0;overflow-wrap:anywhere}
+
+.spotify-player { display: grid; gap: 12px; margin-top: 14px; }
+.spotify-player .toolbar .input { flex: 1 1 240px; }
+.spotify-player .toolbar { margin: 0; }
+.spotify-embed { min-width: 0; }
+.spotify-embed iframe { display: block; width: 100%; border: 0; border-radius: 12px; }
