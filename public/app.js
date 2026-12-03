@@ -1550,9 +1550,9 @@ function renderTaskRange(d){
    }),taskMeetingTable(d.rows))
  ];
 }
-function meetingGuests(){
+function meetingGuests({label="Tambahkan tamu",single=false,refund=false}={}){
  const search=input('guestSearch','Ketik nama atau alamat email');
- search.setAttribute('aria-label','Cari nama atau email tamu');
+ search.setAttribute('aria-label',label+' · cari nama atau email');
  const matches=div('guest-results');
  const selected=div('row');
  const invite=h('input',{type:'checkbox',name:'invite'});
@@ -1564,6 +1564,7 @@ function meetingGuests(){
    },'small',{'aria-label':'Hapus tamu '+person.name})));
  }
  function add(person){
+   if(single)guests.clear();
    guests.set(person.email,person);
    search.value='';
    revision++;
@@ -1575,32 +1576,39 @@ function meetingGuests(){
    const version=++revision;
    const value=search.value.trim();
    matches.replaceChildren();
-   if(!value)return;
+   const defaults=refund?[{email:'indira@primaku.com',name:'Indira'},{email:accountEmail,name:profile.name||accountEmail}]:[];
+   const known=defaults.filter(person=>!guests.has(person.email)&&[person.name,person.email].some(text=>text.toLowerCase().includes(value.toLowerCase())));
+   const personButton=person=>btn(div('guest-person',h('strong',{},person.name),h('small',{},person.email)),()=>add(person),'ghost');
+   if(!value){
+     matches.append(...known.map(personButton));
+     return;
+   }
    const manual=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(value)?
      btn('Tambahkan '+value,()=>add({email:value.toLowerCase(),name:value}),'small'):null;
+   matches.append(...known.map(personButton));
    if(manual)matches.append(manual);
    timer=setTimeout(async()=>{
      try{
        const {rows}=await api('calendar-guests',{q:value});
        if(version!==revision||!matches.isConnected)return;
-       const people=rows.filter(person=>!guests.has(person.email));
-       matches.replaceChildren(...people.map(person=>btn(
-         div('guest-person',h('strong',{},person.name),h('small',{},person.email)),()=>add(person),'ghost'
-       )),...(manual?[manual]:[]));
+       const people=[...new Map([...known,...rows].filter(person=>!guests.has(person.email)&&
+         (!refund||person.email.endsWith('@primaku.com'))).map(person=>[person.email,person])).values()];
+       matches.replaceChildren(...people.map(personButton),...(manual?[manual]:[]));
        if(!people.length&&!manual)matches.append(p('Nama tidak ditemukan di direktori. Coba email lengkap.','muted'));
      }catch(error){
        if(version===revision&&matches.isConnected){
-         matches.replaceChildren(p(error.message+' Email lengkap bisa ditambahkan langsung.','muted'),...(manual?[manual]:[]));
+         matches.replaceChildren(...known.map(personButton),p(error.message+' Email lengkap bisa ditambahkan langsung.','muted'),...(manual?[manual]:[]));
        }
      }
    },250);
  }
  search.addEventListener('input',query);
+ if(refund)search.addEventListener('focus',query);
  search.addEventListener('keydown',event=>{
    if(event.key==='Enter'){event.preventDefault();matches.querySelector('button')?.click();}
  });
- return {section:div('meeting-guests',field('Tambahkan tamu',search),matches,selected,
-   h('label',{class:'row'},invite,'Kirim undangan ke tamu yang dipilih')),guests,invite,search};
+ return {section:div('meeting-guests',field(label,search),matches,selected,
+   refund?null:h('label',{class:'row'},invite,'Kirim undangan ke tamu yang dipilih')),guests,invite,search};
 }
 function newEvent(task=null){
  const day=task?.due||calendarDates().day;
@@ -1647,12 +1655,16 @@ function downloadRefundFile(file){
 }
 function renderRefund(data){
  const signatureKey='mw-refund-signature:'+accountEmail;
+ const imageKey=signatureKey+':form-image';
+ let formSignature=localStorage.getItem(imageKey)||'';
+ const signatureFile=h('input',{type:'file',accept:'image/png,image/jpeg'});
+ const signaturePreview=div('');
  const signature=textArea('signature',localStorage.getItem(signatureKey)||'','Nama, jabatan, dan kontak sesuai signature kamu');
  signature.maxLength=1000;
  const controls=[
-   ['name','Nama Lengkap','text',true,200],['email','Email pelanggan','email',true,200],
+   ['name','Nama Lengkap','text',true,200],['clinic','Nama klinik','text',false,200],['email','Email pelanggan','email',true,200],
    ['account','No. Rekening','text',true,70],['bank','Bank','text',true,100],
-   ['holder','Atas Nama','text',true,200],['amount','Nominal (Rp)','text',true,15],
+   ['holder','Atas Nama','text',true,200],['amount','Nominal refund','text',true,22],
    ['nik','No. NIK','text',false,40],['npwp','NPWP','text',false,40],
    ['reference','Nomor formulir','text',false,100]
  ].map(([key,label,type,required,length])=>{
@@ -1662,8 +1674,11 @@ function renderRefund(data){
    control.setAttribute('aria-label',label);
    if(key==='amount'){
      control.inputMode='numeric';
-     control.pattern='[0-9]{1,15}';
-     control.placeholder='Angka tanpa titik';
+     control.placeholder='Rp 985.000';
+     control.addEventListener('input',()=>{
+       const digits=control.value.replace(/\D/g,'').slice(0,15);
+       control.value=digits?'Rp '+number(Number(digits)):'';
+     });
    }
    return field(label,control);
  });
@@ -1671,8 +1686,10 @@ function renderRefund(data){
  reason.required=true;
  reason.maxLength=1200;
  const proof=h('input',{type:'file',accept:'image/png,image/jpeg,application/pdf'});
- const recipient=input('to','Email penerima draft','','email');
- recipient.maxLength=200;
+ const recipient=meetingGuests({label:'Kepada',single:true,refund:true});
+ const cc=meetingGuests({label:'CC',refund:true});
+ const submitter=input('submitterName','Nama di kolom Diajukan',localStorage.getItem(signatureKey+':name')||profile.name||'Andrian Wicaksono');
+ submitter.maxLength=120;
  const subject=input('subject','','Pengajuan Refund');
  subject.maxLength=180;
  const message=textArea('message');
@@ -1681,35 +1698,67 @@ function renderRefund(data){
  let edited=false;
  const actions=div('row');
  const links=div('row');
+ const signatureInEmail=p('','note-text muted');
+ let processing=false,lastSent='';
  const form=h('form',{},
    div('form-grid',controls,field('Alasan Cancel',reason,true),field('Bukti pembayaran (PNG, JPG, atau PDF, maks. 2 MB)',proof,true)),
-   h('h3',{},'Draft email'),
-   div('form-grid',field('Kepada',recipient),field('Subjek',subject),field('Isi email',message,true)),actions,links);
+   h('h3',{},'Email refund'),recipient.section,cc.section,
+   div('form-grid',field('Subjek',subject,true),field('Isi email',message,true)),
+   signatureInEmail,actions,links);
+ function paintSignature(){
+   signatureInEmail.textContent=signature.value.trim();
+   signaturePreview.replaceChildren(...(formSignature?[h('img',{class:'refund-signature-preview',src:formSignature,alt:'Pratinjau tanda tangan formulir'})]:[]));
+ }
+ paintSignature();
+ signatureFile.addEventListener('change',async()=>{
+   const file=signatureFile.files[0];
+   if(!file)return;
+   try{
+     if(!['image/png','image/jpeg'].includes(file.type)||file.size>4000000)throw new Error('Pilih tanda tangan PNG atau JPG maksimal 4 MB.');
+     const image=await createImageBitmap(file);
+     try{
+       const scale=Math.min(1,360/Math.max(image.width,image.height));
+       const canvas=document.createElement('canvas');
+       canvas.width=Math.max(1,Math.round(image.width*scale));
+       canvas.height=Math.max(1,Math.round(image.height*scale));
+       canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+       const normalized=canvas.toDataURL('image/png');
+       if(normalized.length>330000)throw new Error('Gambar tanda tangan terlalu besar.');
+       formSignature=normalized;
+     }finally{image.close();}
+     paintSignature();
+   }catch(error){notify(error.message,true);}
+ });
  function updateMessage(force=false){
    if(edited&&!force)return;
    const values=formVals(form);
    message.value=[
      'Nama Lengkap : '+values.name,'Email : '+values.email,'No. Rekening : '+values.account,
      'Bank : '+values.bank,'Atas Nama : '+values.holder,'Alasan Cancel : '+values.reason,'',
-     refundNote,signature.value?'\n'+signature.value:''
+     'Nominal Refund : '+values.amount,'',refundNote
    ].join('\n').trimEnd();
    edited=false;
  }
  form.addEventListener('input',event=>{if(event.target===message)edited=true;else updateMessage();});
- signature.addEventListener('input',()=>updateMessage());
+ signature.addEventListener('input',paintSignature);
  form.addEventListener('submit',event=>event.preventDefault());
  updateMessage();
- function generate(label,action,isEmail,saveDraft=false){
+ function generate(label,action,isEmail){
    let button;
+   const sending=action==='refund-send',gmail=sending||action==='refund-draft';
    button=btn(label,async()=>{
-     if(!form.reportValidity())return;
-     if(isEmail&&(!recipient.value.trim()||!subject.value.trim()||!message.value.trim())){
+     if(processing||!form.reportValidity())return;
+     if(isEmail&&(!recipient.guests.size||!subject.value.trim()||!message.value.trim())){
        notify('Isi email tujuan, subjek, dan isi draft.',true);
        return;
      }
+     processing=true;
      button.disabled=true;
      try{
-       const payload=formVals(form);
+       const payload={...formVals(form),to:[...recipient.guests.keys()][0]||'',cc:[...cc.guests.keys()].join(','),
+         submitterName:submitter.value.trim()};
+       payload.message=[payload.message.trim(),signature.value.trim()].filter(Boolean).join('\n\n');
+       if(formSignature)payload.signature={type:'image/png',data:formSignature.split(',')[1]};
        const file=proof.files[0];
        if(file){
          if(file.size>2000000)throw new Error('Bukti pembayaran maksimal 2 MB.');
@@ -1721,31 +1770,45 @@ function renderRefund(data){
          });
          payload.proof={type:file.type,data:encoded};
        }
+       const snapshot=JSON.stringify(payload);
+       if(sending&&lastSent===snapshot){notify('Email dengan isian ini sudah dikirim.');return;}
        const result=await api(action,payload,true);
-       if(saveDraft){
-         links.replaceChildren(p('Draft tersimpan di Gmail.'),link('Buka Drafts Gmail ↗',result.url,'btn small'));
-         notify('Draft refund siap diperiksa di Gmail.');
+       if(gmail){
+         if(sending)lastSent=snapshot;
+         const status=sending?'Email refund sudah dikirim.':'Draft tersimpan di Gmail.';
+         links.replaceChildren(p(status),link(sending?'Buka email terkirim ↗':'Buka Drafts Gmail ↗',result.url,'btn small'));
+         notify(status);
        }else downloadRefundFile(result);
      }catch(error){notify(error.message,true);}
-     finally{button.disabled=false;}
-   },saveDraft?'primary':'small');
+     finally{processing=false;button.disabled=false;}
+   },sending?'primary':'small');
    return button;
  }
  actions.append(generate('Unduh form Word','refund-document',false),
    generate('Unduh draft email','refund-email',true),
    btn('Isi ulang template email',()=>updateMessage(true),'small'),
-   data.connected?generate('Buat draft Gmail','refund-draft',true,true):
-     h('a',{class:'btn primary',href:'/api/workspace?action=refund-gmail'},'Hubungkan Gmail'));
+   ...(data.connected?[generate('Buat draft Gmail','refund-draft',true),generate('Kirim email','refund-send',true)]:[
+     h('a',{class:'btn primary',href:'/api/workspace?action=refund-gmail'},'Hubungkan Gmail')]));
  return [btn('← CS Task',()=>openTask('support'),'small'),
    heading('Pengajuan Refund','CS Task · Form Refund Booking Vaccine'),
-   panel('Data dan draft refund',data.connected?'Gmail akun kerja terhubung.':'Hubungkan Gmail sebelum mengisi jika ingin menyimpan langsung ke Drafts.',
+   panel('Data dan draft refund',data.connected?'Gmail akun kerja terhubung.':'Hubungkan Gmail sebelum mengisi agar bisa membuat draft atau mengirim email.',
      link('Lihat template Google Docs ↗','https://docs.google.com/document/d/1Ft9c_KYxRj3hrfAQFX2gJvmPTlBfUYM9/edit','btn small'),
      form),
-   panel('Signature email','Disimpan di browser ini untuk akun Workspace kamu.',
-     field('Signature',signature),btn('Simpan signature',()=>{
+   panel('Signature','Signature teks ditambahkan di akhir email. Gambar tanda tangan masuk ke kolom Diajukan di form Word.',
+     field('Signature email',signature),field('Nama pengaju',submitter),
+     field('Gambar tanda tangan (PNG atau JPG)',signatureFile),signaturePreview,
+     div('row',btn('Simpan signature',()=>{
        localStorage.setItem(signatureKey,signature.value.trim());
-       notify('Signature disimpan.');
-     },'small'))];
+       localStorage.setItem(signatureKey+':name',submitter.value.trim());
+       if(formSignature)localStorage.setItem(imageKey,formSignature);
+       else localStorage.removeItem(imageKey);
+       notify('Signature disimpan di browser ini.');
+     },'small'),btn('Hapus gambar tanda tangan',()=>{
+       formSignature='';
+       signatureFile.value='';
+       localStorage.removeItem(imageKey);
+       paintSignature();
+     },'small')))];
 }
 function renderNotes(d){
  const rows=d.error?[]:filterByDate(d.rows,getDates('notes'),row=>row[0]);

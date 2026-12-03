@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {refundDocument,refundFields,refundMessage} from '../lib/refund.js';
+import {deliverRefund,finishRefundGmail,refundDocument,refundFields,refundMessage,startRefundGmail} from '../lib/refund.js';
 
 const entry={name:'Nama & Contoh',email:'customer@example.com',account:'001234',bank:'Bank Contoh',
   holder:'Pemilik Rekening',reason:'Pesanan dibatalkan',amount:'125000',to:'staff@example.com',
@@ -23,16 +23,51 @@ test('refund copies the form layout, escapes values, and preserves leading zeros
   assert.match(xml,/Nama &amp; Contoh/);
   assert.match(xml,/001234/);
   assert.match(xml,/Rp 125\.000/);
+  assert.match(xml,/Alasan Cancel: Pesanan dibatalkan/);
+  assert.match(xml,/PERMINTAAN REFUND BOOKING VACCINE/);
   assert.match(xml,/3 Desember 2026/);
   assert.match(xml,/Lampiran : 1/);
   assert.doesNotMatch(xml,/\{\{\w+\}\}/);
 });
 
 test('refund email includes the filled Word form and user signature and rejects unsafe headers',()=>{
-  const mime=Buffer.from(refundMessage(entry),'base64url').toString();
+  const mime=Buffer.from(refundMessage({...entry,cc:'indira@example.com,fin@example.com',amount:'Rp 125.000'}),'base64url').toString();
   assert.match(mime,/To: staff@example\.com/);
+  assert.match(mime,/Cc: indira@example\.com,\r\n fin@example\.com/);
   assert.match(mime,/filename="Form Refund PrimaKu\.docx"/);
   assert.ok(mime.includes(Buffer.from(entry.message).toString('base64')));
   assert.throws(()=>refundMessage({...entry,to:'staff@example.com\nBcc: other@example.com'}),/baris baru|karakter/);
   assert.throws(()=>refundMessage({...entry,proof:{type:'image/png',data:Buffer.from('different type').toString('base64')}}),/tidak valid/);
+});
+
+test('refund uses the Gmail send endpoint only on the send action',async t=>{
+  const {ADMIN_EMAIL}=await import('../lib/config.js');
+  const {sign}=await import('../lib/security.js');
+  Object.assign(process.env,{GOOGLE_CLIENT_ID:'client',GOOGLE_CLIENT_SECRET:'secret',SESSION_SECRET:'x'.repeat(32)});
+  const res={setHeader(name,value){this[name]=value;}};
+  const url=new URL(startRefundGmail(res));
+  const admin='mw_admin='+sign({kind:'admin',email:ADMIN_EMAIL},600);
+  const endpoints=[];
+  t.mock.method(globalThis,'fetch',async (endpoint,options)=>{
+    if(endpoint==='https://oauth2.googleapis.com/token'){
+      assert.equal(options.body.get('grant_type'),'authorization_code');
+      return Response.json({access_token:'private-token',expires_in:3600,scope:'openid email https://www.googleapis.com/auth/gmail.compose'});
+    }
+    if(endpoint==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email:ADMIN_EMAIL,email_verified:true});
+    endpoints.push(endpoint);
+    const payload=JSON.parse(options.body);
+    assert.equal(options.headers.Authorization,'Bearer private-token');
+    assert.ok(payload.raw||payload.message.raw);
+    return Response.json({id:'mock'});
+  });
+  const req={headers:{cookie:admin+'; '+res['Set-Cookie'].split(';')[0]},
+    query:{state:url.searchParams.get('state'),code:'code'}};
+  assert.equal(await finishRefundGmail(req,res),'/?refund=connected');
+  req.headers.cookie=admin+'; '+res['Set-Cookie'][1].split(';')[0];
+  await deliverRefund(req,entry);
+  assert.equal((await deliverRefund(req,entry,true)).url.split('#')[1],'sent');
+  assert.deepEqual(endpoints,[
+    'https://gmail.googleapis.com/gmail/v1/users/me/drafts',
+    'https://gmail.googleapis.com/gmail/v1/users/me/messages/send'
+  ]);
 });

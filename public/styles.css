@@ -207,3 +207,5 @@ button.vertical-bar:hover { background: var(--bg); }
 .nav a.nav-btn { text-decoration: none; }
 .reminder-list { display: grid; gap: 12px; }
 .reminder-list .list { max-height: 280px; overflow-y: auto; }
+
+.refund-signature-preview { max-width: 200px; max-height: 90px; object-fit: contain; background: white; border-radius: 8px; }

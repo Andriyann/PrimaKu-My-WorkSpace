@@ -1,4 +1,4 @@
-import {createRefundDraft,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
+import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
 import {acquisitionClinicMatcher} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
@@ -65,13 +65,13 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  requireAdmin(req);if(method==='POST')requireOrigin(req);
  const {email}=session(req);
- if(['refund-gmail','refund-status','refund-document','refund-draft','refund-email'].includes(action)){
+ if(['refund-gmail','refund-status','refund-document','refund-draft','refund-email','refund-send'].includes(action)){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menyiapkan refund.',403);
   if(action==='refund-gmail'&&method==='GET')return redirect(res,startRefundGmail(res));
   if(action==='refund-status'&&method==='GET')return respond(res,200,{connected:refundGmailConnected(req)});
   if(action==='refund-document'&&method==='POST')return respond(res,200,refundDownload(body(req)));
   if(action==='refund-email'&&method==='POST')return respond(res,200,{name:'Draft Refund PrimaKu.eml',mime:'message/rfc822',data:Buffer.from(refundMessage(body(req)),'base64url').toString('base64')});
-  if(action==='refund-draft'&&method==='POST')return respond(res,201,await createRefundDraft(req,body(req)));
+  if(['refund-draft','refund-send'].includes(action)&&method==='POST')return respond(res,201,await deliverRefund(req,body(req),action==='refund-send'));
  }
  if(action==='spotify-search'&&method==='GET')return respond(res,200,await searchSpotify(req,res,email));
  if(action==='spotify-status'&&method==='GET'){

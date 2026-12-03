@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 18:52 WIB — Menambahkan pencarian email PrimaKu, CC, kirim langsung lewat Gmail, nominal rupiah, dan tanda tangan pada form refund.
 - 2026-12-03 18:40 WIB — Menambahkan alat refund CS dengan form Word, signature email, dan persiapan draft Gmail.
 - 2026-12-03 18:24 WIB — Menambahkan pintasan WhatsApp Web dan pengingat agenda 10 menit serta task belum selesai.
 - 2026-12-03 18:13 WIB — Menampilkan jam kerja 09.00–17.00 WIB, hitung mundur jam kerja, dan pesan santai di luar jam kerja.
