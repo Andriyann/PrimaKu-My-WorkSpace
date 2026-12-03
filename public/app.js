@@ -499,11 +499,16 @@ function agendaCount(data,range){
  return clickableKpi(kpi(isToday?'Agenda hari ini':'Agenda pada periode',
    data.error?'—':number(data.rows.length),'Google Calendar'),()=>openDaySource('calendar'));
 }
+function meetButton(event){
+ return event.meet?h('a',{class:'btn small primary',href:event.meet,target:'_blank',rel:'noopener noreferrer'},'Gabung Google Meet ↗'):
+   event.meetStatus==='pending'?p('Link Meet sedang dibuat oleh Google.','muted'):
+   event.meetStatus==='failure'?p('Google gagal membuat link Meet untuk jadwal ini.','muted'):null;
+}
 function agendaList(data,retry){
  if(data.error)return errorBox(data.error,retry);
  const clock=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
  return data.rows.length?div('list',data.rows.map(event=>div('list-item',
-   h('strong',{},event.start.includes('T')?clock.format(new Date(event.start)):'Seharian'),p(event.title)))):
+   h('strong',{},event.start.includes('T')?clock.format(new Date(event.start)):'Seharian'),div('grow',p(event.title),meetButton(event))))):
    div('empty','Belum ada agenda pada rentang ini.');
 }
 let scheduleRefreshing=false;
@@ -578,7 +583,7 @@ function renderDashboard(d){
  div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
  panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks))))];
 }
-function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
+function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){
  const search=input('q','Cari nama, alamat, PIC, atau isi kolom lain',clinicState.q);
  const stat=select('status',[{label:'Semua progress',value:''},...d.statuses],clinicState.status);
@@ -625,34 +630,137 @@ function renderPks(d){const s=filterByDate(d.rows,getDates('pks'),row=>row.submi
 function editPks(r){const f=h('form',{},div('form-grid',field('Verifikasi',select('verification',['Belum diverifikasi','Terverifikasi','Perlu review'],['Belum diverifikasi','Terverifikasi','Perlu review'].includes(r.verification)?r.verification:'Belum diverifikasi'),true),field('Catatan',textArea('note',r.note),true)),p('Pilih Terverifikasi hanya setelah mengecek dokumen secara manual.','muted'),r.pdf?link('Buka PDF asli ↗',r.pdf):p('PDF belum ada.','muted'));showModal(r.name,'Verifikasi internal',submitForm(f,async v=>{await api('pks-update',{...v,row:r.row,name:r.name,expectedVerification:r.verification,expectedNote:r.note},true);notify('Verifikasi disimpan.');await navigate('pks');}));}
 function renderRekap(d){let q=input('q','Cari nama dokumen'),holder=div('');const paint=()=>{let rs=filterByDate(d.rows,getDates('rekap'),row=>row.date).filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase()));holder.replaceChildren(p(`${number(rs.length)} dokumen`,'muted'),table(['Nama file','Tanggal diubah','Ukuran (KB)','Dokumen'],rs.map(r=>[r.name,r.date||'—',r.size??'—',link('Buka PDF ↗',r.url)])));};q.addEventListener('input',paint);paint();return [heading('Arsip PKS','Metadata dokumen dari Rekap PKS'),panel('Dokumen kerja sama','Tanggal diubah · akses file mengikuti izin Google Drive.',localDateControls('rekap'),q,holder)];}
 function renderCalendar(d){
- const grouped=new Map();
+ const list=div('');
+ const search=input('calendar-search','Cari agenda, nama atau email tamu, lokasi, atau link Meet');
+ search.setAttribute('aria-label','Cari agenda dan tamu');
  const localDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'});
  const clock=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
- for(const event of d.rows){
-   const timed=event.start.includes('T');
-   const date=timed?localDay.format(new Date(event.start)):event.start;
-   if(!grouped.has(date))grouped.set(date,[]);
-   grouped.get(date).push(div('event',div('time',timed?clock.format(new Date(event.start)):'Sepanjang hari'),
-     div('',h('strong',{},event.title),p(event.location||'','muted'),event.url?link('Buka di Calendar ↗',event.url):null)));
- }
- const events=[...grouped.entries()].map(([date,rows])=>div('day-group',h('h3',{},dateText(date)),rows));
+ const paint=()=>{
+   const grouped=new Map();
+   const query=search.value.trim().toLowerCase();
+   for(const event of d.rows){
+     const attendees=event.attendees||[];
+     const searchable=[event.title,event.location,event.description,event.meet,...attendees.flatMap(p=>[p.name,p.email])];
+     if(query&&!searchable.some(value=>String(value||'').toLowerCase().includes(query)))continue;
+     const timed=event.start.includes('T');
+     const date=timed?localDay.format(new Date(event.start)):event.start;
+     if(!grouped.has(date))grouped.set(date,[]);
+     grouped.get(date).push(div('event',div('time',timed?clock.format(new Date(event.start)):'Sepanjang hari'),
+       div('event-detail',h('strong',{},event.title),event.location?p(event.location,'muted'):null,
+         attendees.length?p(attendees.map(p=>p.name||p.email).join(', '),'muted'):null,
+         event.description?h('details',{},h('summary',{},'Deskripsi'),p(event.description,'note-text')):null,
+         div('row',meetButton(event),event.url?link('Buka di Calendar ↗',event.url):null,
+           (event.attachments||[]).map(file=>link(file.title||'Lampiran ↗',file.url))))));
+   }
+   const events=[...grouped.entries()].map(([date,rows])=>div('day-group',h('h3',{},dateText(date)),rows));
+   list.replaceChildren(...(events.length?events:[div('empty','Tidak ada agenda yang cocok.')]));
+ };
+ search.addEventListener('input',paint);paint();
  const {day,to}=calendarDates();
- return [heading('Google Calendar','Agenda · Asia/Jakarta',btn('+ Jadwal baru',newEvent,'primary')),
+ return [heading('Google Calendar','Agenda · Asia/Jakarta',btn('+ Jadwal baru',()=>newEvent(),'primary')),
    panel('Agenda terhubung','Google Calendar',dateControls({from:day,to},range=>{
      viewDates.set('calendar',range);navigate('calendar');
-   }),events.length?events:div('empty','Tidak ada agenda pada rentang ini.')),
-   panel('Task pada rentang yang sama','Google Tasks',d.tasks.error?errorBox(d.tasks.error,()=>navigate('calendar')):
-     table(['Task','Daftar','Tanggal'],d.tasks.rows.map(t=>[t.title,t.list,dateText(t.due)])))];
+   }),search,list),
+   panel('Task pada rentang yang sama','Google Tasks',d.tasks.error?errorBox(d.tasks.error,()=>navigate('calendar')):taskMeetingTable(d.tasks.rows))];
+}
+function taskMeetingTable(rows){
+ return table(['Task','Daftar','Tanggal','Aksi'],rows.map(task=>[
+   task.title,task.list,dateText(task.due),btn('Jadwalkan meeting',()=>newEvent(task),'small')
+ ]));
 }
 function renderTaskRange(d){
  return [
    heading('Google Tasks','Task aktif berdasarkan tanggal jatuh tempo'),
    panel('Daftar task','Google Tasks',dateControls(taskDates(),range=>{
      viewDates.set('calendar-tasks',range);navigate('calendar-tasks');
-   }),table(['Task','Daftar','Tanggal'],d.rows.map(t=>[t.title,t.list,dateText(t.due)])))
+   }),taskMeetingTable(d.rows))
  ];
 }
-function newEvent(){const f=h('form',{},div('form-grid',field('Judul',input('title','Meeting / agenda'),true),field('Mulai (WIB)',input('start','',today()+'T09:00','datetime-local')),field('Selesai (WIB)',input('end','',today()+'T10:00','datetime-local')),field('Lokasi',input('location','Opsional'),true),field('Catatan',textArea('note'),true)));showModal('Jadwal baru','Event dibuat di Google Calendar admin; tidak mengirim undangan.',submitForm(f,async v=>{await api('calendar-create',v,true);notify('Jadwal ditambahkan.');await navigate('calendar');}));}
+function meetingGuests(){
+ const search=input('guestSearch','Ketik nama atau alamat email');
+ search.setAttribute('aria-label','Cari nama atau email tamu');
+ const matches=div('guest-results');
+ const selected=div('row');
+ const invite=h('input',{type:'checkbox',name:'invite'});
+ const guests=new Map();
+ let timer,revision=0;
+ function paint(){
+   selected.replaceChildren(...[...guests.values()].map(person=>btn(person.name+' ×',()=>{
+     guests.delete(person.email);paint();
+   },'small',{'aria-label':'Hapus tamu '+person.name})));
+ }
+ function add(person){
+   guests.set(person.email,person);
+   search.value='';
+   revision++;
+   matches.replaceChildren();
+   paint();
+ }
+ function query(){
+   clearTimeout(timer);
+   const version=++revision;
+   const value=search.value.trim();
+   matches.replaceChildren();
+   if(!value)return;
+   const manual=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(value)?
+     btn('Tambahkan '+value,()=>add({email:value.toLowerCase(),name:value}),'small'):null;
+   if(manual)matches.append(manual);
+   timer=setTimeout(async()=>{
+     try{
+       const {rows}=await api('calendar-guests',{q:value});
+       if(version!==revision||!matches.isConnected)return;
+       const people=rows.filter(person=>!guests.has(person.email));
+       matches.replaceChildren(...people.map(person=>btn(
+         div('guest-person',h('strong',{},person.name),h('small',{},person.email)),()=>add(person),'ghost'
+       )),...(manual?[manual]:[]));
+       if(!people.length&&!manual)matches.append(p('Nama tidak ditemukan di direktori. Coba email lengkap.','muted'));
+     }catch(error){
+       if(version===revision&&matches.isConnected){
+         matches.replaceChildren(p(error.message+' Email lengkap bisa ditambahkan langsung.','muted'),...(manual?[manual]:[]));
+       }
+     }
+   },250);
+ }
+ search.addEventListener('input',query);
+ search.addEventListener('keydown',event=>{
+   if(event.key==='Enter'){event.preventDefault();matches.querySelector('button')?.click();}
+ });
+ return {section:div('meeting-guests',field('Tambahkan tamu',search),matches,selected,
+   h('label',{class:'row'},invite,'Kirim undangan ke tamu yang dipilih')),guests,invite,search};
+}
+function newEvent(task=null){
+ const day=task?.due||calendarDates().day;
+ const {section,guests,invite,search}=meetingGuests();
+ const meet=h('input',{name:'meet',type:'checkbox',checked:true});
+ const requestId=crypto.randomUUID();
+ const form=h('form',{},div('form-grid',
+   field('Judul',input('title','Meeting / agenda',task?.title||''),true),
+   field('Mulai (WIB)',input('start','',day+'T09:00','datetime-local')),
+   field('Selesai (WIB)',input('end','',day+'T10:00','datetime-local')),
+   field('Lokasi',input('location','Opsional')),
+   field('Ketersediaan',select('availability',[{value:'busy',label:'Sibuk'},{value:'free',label:'Tersedia'}],'busy')),
+   field('Visibilitas',select('visibility',[{value:'default',label:'Default kalender'},{value:'private',label:'Pribadi'}],'default')),
+   field('Deskripsi',textArea('note',task?.notes||''),true),
+   field('Lampiran Drive / Docs',textArea('attachments','','Satu tautan per baris'),true)),
+   h('label',{class:'row'},meet,'Buat link Google Meet otomatis'),section);
+ showModal(task?'Jadwalkan meeting dari task':'Jadwal baru','Jadwal dibuat di Google Calendar akun kerja PrimaKu.',
+   submitForm(form,async values=>{
+     if(search.value.trim())throw Error('Pilih hasil pencarian tamu atau kosongkan kolom pencarian.');
+     if(guests.size&&!invite.checked)throw Error('Centang Kirim undangan untuk menambahkan tamu.');
+     const result=await api('calendar-create',{
+       ...values,requestId,meet:meet.checked,invite:invite.checked,guests:[...guests.keys()],
+       attachments:values.attachments.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
+     },true);
+     const start=values.start.slice(0,10);
+     viewDates.set('calendar',{from:start,to:values.end.slice(0,10)});
+     await navigate('calendar');
+     notify(result.meetStatus==='failure'?'Jadwal tersimpan. Google gagal membuat link Meet.':
+       result.meetStatus==='pending'?'Jadwal tersimpan. Google sedang membuat link Meet.':'Jadwal tersimpan di Google Calendar.');
+     if(result.meetStatus==='pending')setTimeout(()=>{
+       if(view==='calendar'&&!modal.open)navigate('calendar',false);
+     },4500);
+   },'Buat jadwal'));
+}
 function renderNotes(d){
  const open=h('a',{class:'btn',href:'https://keep.google.com/',target:'_blank',rel:'noopener'},'Buka Google Keep');
  const rows=d.error?[]:filterByDate(d.rows,getDates('notes'),row=>row[0]);

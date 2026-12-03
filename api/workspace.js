@@ -1,3 +1,4 @@
+import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
 import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../lib/table-filters.js';
@@ -130,8 +131,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   await createNote(title,text);
   return respond(res,200,{ok:true});
  }
- if(action==='calendar'&&method==='GET'){const day=clean(req.query.day,10)||today();dateSerial(day);const range=dateRange({from:day,to:req.query.to});if(range.to&&dateSerial(range.to)-dateSerial(day)>90)throw fail('Pilih rentang maksimal 91 hari');const begin=new Date(day+'T00:00:00+07:00'),end=range.to?new Date(Date.parse(range.to+'T00:00:00+07:00')+86400000):new Date(+begin+7*86400000);const q=new URLSearchParams({timeMin:begin.toISOString(),timeMax:end.toISOString(),singleEvents:'true',orderBy:'startTime',timeZone:TZ,maxResults:'250'});let all=[],page;do{if(page)q.set('pageToken',page);const r=await google(calendarUrl('?'+q));all.push(...(r.items||[]));page=r.nextPageToken;}while(page&&all.length<1000);return respond(res,200,{rows:all.map(e=>({id:e.id,title:e.summary||'(Tanpa judul)',start:e.start?.dateTime||e.start?.date,end:e.end?.dateTime||e.end?.date,location:e.location||'',url:textLink(e.htmlLink)}))});}
- if(action==='calendar-create'&&method==='POST'){const b=body(req),title=clean(b.title,250);if(!title||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.start)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.end)||!(new Date(b.end+'+07:00')>new Date(b.start+'+07:00')))throw fail('Judul atau jadwal tidak valid');const r=await google(calendarUrl(),'POST',{summary:title,start:{dateTime:b.start+':00+07:00',timeZone:TZ},end:{dateTime:b.end+':00+07:00',timeZone:TZ},location:clean(b.location,250),description:clean(b.note,2000)});return respond(res,200,{ok:true,id:r.id});}
+ if(action==='calendar'&&method==='GET'){const day=clean(req.query.day,10)||today();dateSerial(day);const range=dateRange({from:day,to:req.query.to});if(range.to&&dateSerial(range.to)-dateSerial(day)>90)throw fail('Pilih rentang maksimal 91 hari');const begin=new Date(day+'T00:00:00+07:00'),end=range.to?new Date(Date.parse(range.to+'T00:00:00+07:00')+86400000):new Date(+begin+7*86400000);const q=new URLSearchParams({timeMin:begin.toISOString(),timeMax:end.toISOString(),singleEvents:'true',orderBy:'startTime',timeZone:TZ,maxResults:'250'});let all=[],page;do{if(page)q.set('pageToken',page);const r=await google(calendarUrl('?'+q));all.push(...(r.items||[]));page=r.nextPageToken;}while(page&&all.length<1000);return respond(res,200,{rows:all.map(eventDetails)}); }
+ if(action==='calendar-guests'&&method==='GET')return respond(res,200,await directoryGuests(req.query.q));
+ if(action==='calendar-create'&&method==='POST'){
+  return respond(res,200,await createCalendarEvent(body(req),session(req).email));
+ }
  if(action==='rekap'&&method==='GET'){const r=await tabRows(tabs.rekap,'A1:E');return respond(res,200,{rows:r.slice(1).filter(x=>x[0]).map(x=>({name:x[0],date:x[2],size:x[3],url:textLink(x[4])}))});}
  if(action==='logs'&&method==='GET'){const [logs,conflicts]=await batchValues(cfg().personal,[[tabs.log,'A1:D'],[tabs.conflict,'A1:G']]);return respond(res,200,{logs:logs.slice(1).filter(r=>r[0]).slice(-100).reverse(),conflicts:conflicts.slice(1).filter(r=>r[0]).slice(-200).reverse()});}
  return respond(res,404,{error:'Endpoint tidak ditemukan'});

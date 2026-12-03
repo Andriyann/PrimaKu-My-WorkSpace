@@ -93,3 +93,9 @@
 .kpi-drill:hover .kpi,.kpi-drill:focus-visible .kpi{border-color:var(--accent)}
 .date-controls{align-items:flex-end;flex-wrap:wrap;margin:10px 0}
 .date-controls .field{min-width:135px}
+.event-detail{min-width:0;display:grid;gap:5px}
+.event-detail .row{margin-top:3px;flex-wrap:wrap}
+.meeting-guests{display:grid;gap:8px;margin:12px 0}
+.guest-results{display:grid;gap:3px;max-height:190px;overflow:auto}
+.guest-results .btn{justify-content:flex-start;text-align:left;white-space:normal}
+.guest-person{display:grid;min-width:0;overflow-wrap:anywhere}
