@@ -1737,7 +1737,8 @@ function renderRefund(data){
  const signature=textArea('signature',localStorage.getItem(signatureKey)||'','Nama, jabatan, dan kontak sesuai signature kamu');
  signature.maxLength=1000;
  const controls=[
-   ['name','Nama Lengkap','text',true,200],['clinic','Nama klinik','text',false,200],['email','Email pelanggan','email',true,200],
+   ['clinic','Nama Klinik','text',true,200],['bookingCode','Kode Booking','text',true,100],
+   ['name','Nama Pasien','text',true,200],['email','Email pasien','email',true,200],
    ['account','No. Rekening','text',true,70],['bank','Bank','text',true,100],
    ['holder','Atas Nama','text',true,200],['amount','Nominal refund','text',true,22],
    ['nik','No. NIK','text',false,40],['npwp','NPWP','text',false,40],
@@ -1814,9 +1815,10 @@ function renderRefund(data){
    message.value=[
      greeting+(recipientName?' '+recipientName:'')+',',
      'Mohon bantuannya untuk pengajuan refund berikut ini.','',
-     'Nama Lengkap : '+values.name,'Email : '+values.email,'Nominal Refund : '+values.amount,
-     'No. Rekening : '+values.account,'Bank : '+values.bank,'Atas Nama : '+values.holder,
-     'Alasan Cancel : '+values.reason,'','Terima kasih banyak.'
+     values.clinic.trim(),'',
+     '- Kode Booking: '+values.bookingCode,'- Nama Pasien: '+values.name,'- Email: '+values.email,
+     '- No. Rekening: '+values.account,'- Bank: '+values.bank,'- Atas Nama: '+values.holder,
+     '- Nominal refund: '+values.amount,'- Alasan Cancel: '+values.reason,'','Terima kasih banyak.'
    ].join('\n').trimEnd();
    edited=false;
  }

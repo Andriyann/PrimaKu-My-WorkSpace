@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deliverRefund,finishRefundGmail,refundDocument,refundFields,refundMessage,startRefundGmail} from '../lib/refund.js';
 
-const entry={name:'Nama & Contoh',email:'customer@example.com',account:'001234',bank:'Bank Contoh',
+const entry={name:'Nama & Contoh',clinic:'Klinik Contoh',bookingCode:'BVP-001',email:'customer@example.com',account:'001234',bank:'Bank Contoh',
   holder:'Pemilik Rekening',reason:'Pesanan dibatalkan',amount:'125000',to:'staff@example.com',
-  subject:'Refund pelanggan',message:'Detail refund\n\nSignature CS'};
+  subject:'Refund pelanggan',message:'Klinik Contoh\nDetail refund\n\nSignature CS'};
 
 function documentXml(buffer){
   for(let i=0;buffer.readUInt32LE(i)===0x04034b50;){
@@ -24,6 +24,9 @@ test('refund copies the form layout, escapes values, and preserves leading zeros
   assert.match(xml,/001234/);
   assert.match(xml,/Rp 125\.000/);
   assert.match(xml,/Alasan Cancel: Pesanan dibatalkan/);
+  assert.match(xml,/Kode Booking: BVP-001/);
+  assert.match(xml,/Refund Klinik Contoh/);
+  assert.match(xml,/VP of Business Development<\/w:t>(?:(?!<\/w:tc>).)*Indirawati P\. Nugraha/s);
   assert.match(xml,/PERMINTAAN REFUND BOOKING VACCINE/);
   assert.match(xml,/3 Desember 2026/);
   assert.match(xml,/Lampiran : 1/);
@@ -33,6 +36,9 @@ test('refund copies the form layout, escapes values, and preserves leading zeros
 test('refund email includes the filled Word form and user signature and rejects unsafe headers',()=>{
   const mime=Buffer.from(refundMessage({...entry,cc:'indira@example.com,fin@example.com',amount:'Rp 125.000'}),'base64url').toString();
   assert.match(mime,/To: staff@example\.com/);
+  const html=/<strong>Klinik Contoh<\/strong>/;
+  const htmlPart=mime.split('Content-Type: text/html; charset=UTF-8')[1].split('\r\n\r\n')[1].split('\r\n--')[0];
+  assert.match(Buffer.from(htmlPart,'base64').toString(),html);
   assert.match(mime,/Cc: indira@example\.com,\r\n fin@example\.com/);
   assert.match(mime,/filename="Form Refund PrimaKu\.docx"/);
   assert.ok(mime.includes(Buffer.from(entry.message).toString('base64')));

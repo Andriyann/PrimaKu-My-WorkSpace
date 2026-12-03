@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 23:05 WIB — Menyesuaikan tata letak persetujuan form refund dengan PDF acuan dan menambahkan Kode Booking serta format email per klinik.
 - 2026-12-03 19:13 WIB — Mengisi nama Indirawati P. Nugraha pada kolom VP of Business Development di form refund.
 - 2026-12-03 19:07 WIB — Menambahkan sapaan sesuai waktu WIB dan penutup terima kasih pada template email refund.
 - 2026-12-03 19:04 WIB — Menempatkan Nominal Refund tepat setelah Email pada template email refund.
