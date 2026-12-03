@@ -2051,7 +2051,7 @@ function renderRefund(data){
    },sending?'primary':'small');
    return button;
  }
- actions.append(generate('Unduh form Word','refund-document',false),
+ actions.append(generate('Unduh form PDF','refund-document',false),
    generate('Unduh draft email','refund-email',true),
    btn('Isi ulang template email',()=>{updateMessage(true);scheduleDraft();},'small'),
    ...(data.connected?[generate('Buat draft Gmail','refund-draft',true),generate('Kirim email','refund-send',true)]:[
@@ -2061,7 +2061,7 @@ function renderRefund(data){
    panel('Data dan draft refund',data.connected?'Gmail akun kerja terhubung.':'Hubungkan Gmail sebelum mengisi agar bisa membuat draft atau mengirim email.',
      link('Lihat template Google Docs ↗','https://docs.google.com/document/d/1Ft9c_KYxRj3hrfAQFX2gJvmPTlBfUYM9/edit','btn small'),
      field('Riwayat refund',historySelect),storageStatus,form),
-   panel('Signature','Signature teks ditambahkan di akhir email. Gambar tanda tangan masuk ke kolom Diajukan di form Word.',
+   panel('Signature','Signature teks ditambahkan di akhir email. Gambar tanda tangan masuk ke kolom Diajukan di form PDF.',
      field('Signature email',signature),field('Nama pengaju',submitter),
      btn('Gambar tanda tangan',()=>drawRefundSignature(image=>{
        formSignature=image;

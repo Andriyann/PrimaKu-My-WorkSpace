@@ -1,60 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliverRefund,finishRefundGmail,refundDocument,refundFields,refundMessage,startRefundGmail} from '../lib/refund.js';
+import {PDFDocument,decodePDFRawStream} from 'pdf-lib';
+import {PNG} from 'pngjs';
+import {deliverRefund,finishRefundGmail,refundDownload,refundFields,refundMessage,startRefundGmail} from '../lib/refund.js';
+import {refundPdf} from '../lib/refund-pdf.js';
 
 const entry={name:'Nama & Contoh',clinic:'Klinik Contoh',bookingCode:'BVP-001',email:'customer@example.com',account:'001234',bank:'Bank Contoh',
   holder:'Pemilik Rekening',reason:'Pesanan dibatalkan',amount:'125000',to:'staff@example.com',
   subject:'Refund pelanggan',message:'Klinik Contoh\nKode Booking: BVP-001\nDetail refund\n\nSignature CS'};
 
-function documentXml(buffer){
-  for(let i=0;buffer.readUInt32LE(i)===0x04034b50;){
-    const size=buffer.readUInt32LE(i+18),nameLength=buffer.readUInt16LE(i+26);
-    const start=i+30+nameLength;
-    if(buffer.subarray(i+30,start).toString()==='word/document.xml')return buffer.subarray(start,start+size).toString();
-    i=start+size;
-  }
-  throw new Error('Word document XML missing');
+function pageCommands(page){
+  return page.node.Contents().asArray().map(item=>
+    Buffer.from(decodePDFRawStream(page.doc.context.lookup(item)).decode()).toString()).join('\n');
 }
 
-test('refund copies the form layout, escapes values, and preserves leading zeros',()=>{
-  const date=new Date('2026-12-03T12:00:00Z');
-  const xml=documentXml(refundDocument(refundFields(entry),true,date));
-  assert.match(xml,/<w:tbl>/);
-  assert.match(xml,/Nama &amp; Contoh/);
-  assert.match(xml,/001234/);
-  assert.match(xml,/Rp 125\.000/);
-  assert.match(xml,/Alasan Cancel: Pesanan dibatalkan/);
-  assert.doesNotMatch(xml,/Kode Booking|BVP-001/);
-  assert.match(xml,/Refund Klinik Contoh/);
-  assert.match(xml,/VP of Business Development<\/w:t>(?:(?!<\/w:tc>).)*Indirawati P\. Nugraha/s);
-  assert.match(xml,/PERMINTAAN REFUND BOOKING VACCINE/);
-  assert.match(xml,/3 Desember 2026/);
-  assert.match(xml,/Lampiran : 1/);
-  assert.doesNotMatch(xml,/\{\{\w+\}\}/);
+function pageText(page){
+  return [...pageCommands(page).matchAll(/<([0-9A-F]+)> Tj/g)].map(([,hex])=>Buffer.from(hex,'hex').toString('latin1')).join(' ');
+}
+
+test('refund PDF keeps form details, centers signature ink and embeds payment proof',async()=>{
+  const image=new PNG({width:20,height:20});
+  for(let y=2;y<6;y++)for(let x=1;x<3;x++)image.data[(y*20+x)*4+3]=255;
+  const png={mime:'image/png',data:PNG.sync.write(image)};
+  const bytes=await refundPdf(refundFields(entry),new Date('2026-12-03T12:00:00Z'),png,png);
+  const pdf=await PDFDocument.load(bytes);
+  const [form,evidence]=pdf.getPages();
+  assert.equal(pdf.getPageCount(),2);
+  const text=pageText(form);
+  for(const value of ['Nama & Contoh','001234','Rp 125.000','Refund Klinik Contoh','Indirawati P. Nugraha',
+    'VP of Business Development','PERMINTAAN REFUND BOOKING VACCINE','3 Desember 2026','Lampiran : 1'])assert.ok(text.includes(value),value);
+  assert.match(pageText(evidence),/Alasan Cancel: Pesanan dibatalkan/);
+  assert.doesNotMatch(pageText(evidence),/Kode Booking|BVP-001/);
+  const placement=/1 0 0 1 ([\d.]+) ([\d.]+) cm\s+1 0 0 1 0 0 cm\s+([\d.]+) 0 0 ([\d.]+) 0 0 cm(?:\s+1 0 0 1 0 0 cm)?\s+\/Image-[\d]+ Do/;
+  const [,x,y,w,h]=pageCommands(form).match(placement).map(Number);
+  assert.equal(w/h,0.5);
+  assert.equal(x+w/2,662);
+  assert.ok(Math.abs(y+h/2-(form.getHeight()-374))<0.001);
+  const [,photoX,,photoWidth]=pageCommands(evidence).match(placement).map(Number);
+  assert.ok(Math.abs(photoX+photoWidth/2-evidence.getWidth()/2)<0.001);
 });
 
-test('refund centers proof and signature in separate Word paragraphs',()=>{
-  const png={mime:'image/png',data:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jFf4AAAAASUVORK5CYII=','base64')};
-  const xml=documentXml(refundDocument(refundFields(entry),true,new Date(),png,png));
-  const paragraphs=xml.match(/<w:p(?=[ >])[^>]*>.*?<\/w:p>/gs);
-  assert.match(paragraphs.find(p=>p.includes('rIdRefund101')),/<w:jc w:val="center"\/>/);
-  const evidence=paragraphs.find(p=>p.includes('rIdRefund102'));
-  assert.match(evidence,/<w:jc w:val="center"\/>/);
-  assert.doesNotMatch(evidence,/Alasan Cancel/);
+test('refund download appends pages from a PDF proof',async()=>{
+  const proof=await PDFDocument.create();
+  proof.addPage();
+  const file=await refundDownload({...entry,proof:{type:'application/pdf',data:Buffer.from(await proof.save()).toString('base64')}});
+  assert.equal(file.mime,'application/pdf');
+  assert.equal(file.name,'Form Refund PrimaKu.pdf');
+  assert.equal((await PDFDocument.load(Buffer.from(file.data,'base64'))).getPageCount(),3);
 });
 
-test('refund email includes the filled Word form and user signature and rejects unsafe headers',()=>{
-  const mime=Buffer.from(refundMessage({...entry,cc:'indira@example.com,fin@example.com',amount:'Rp 125.000'}),'base64url').toString();
+test('refund email attaches the PDF form and rejects unsafe headers',async()=>{
+  const mime=Buffer.from(await refundMessage({...entry,cc:'indira@example.com,fin@example.com',amount:'Rp 125.000'}),'base64url').toString();
   assert.match(mime,/To: staff@example\.com/);
   const html=/<strong>Klinik Contoh<\/strong>/;
   const htmlPart=mime.split('Content-Type: text/html; charset=UTF-8')[1].split('\r\n\r\n')[1].split('\r\n--')[0];
   assert.match(Buffer.from(htmlPart,'base64').toString(),html);
   assert.match(mime,/Cc: indira@example\.com,\r\n fin@example\.com/);
-  assert.match(mime,/filename="Form Refund PrimaKu\.docx"/);
+  assert.match(mime,/filename="Form Refund PrimaKu\.pdf"/);
   const textPart=mime.split('Content-Type: text/plain; charset=UTF-8')[1].split('\r\n\r\n')[1].split('\r\n--')[0];
   assert.equal(Buffer.from(textPart,'base64').toString(),entry.message);
-  assert.throws(()=>refundMessage({...entry,to:'staff@example.com\nBcc: other@example.com'}),/baris baru|karakter/);
-  assert.throws(()=>refundMessage({...entry,proof:{type:'image/png',data:Buffer.from('different type').toString('base64')}}),/tidak valid/);
+  await assert.rejects(()=>refundMessage({...entry,to:'staff@example.com\nBcc: other@example.com'}),/baris baru|karakter/);
+  await assert.rejects(()=>refundMessage({...entry,proof:{type:'image/png',data:Buffer.from('different type').toString('base64')}}),/tidak valid/);
 });
 
 test('refund uses the Gmail send endpoint only on the send action',async t=>{

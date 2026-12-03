@@ -81,8 +81,8 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(action==='refund-gmail'&&method==='GET')return redirect(res,startRefundGmail(res));
   if(action==='refund-history'&&(method==='GET'||method==='POST'))return respond(res,200,await refundHistory(method==='POST'?body(req):null));
   if(action==='refund-status'&&method==='GET')return respond(res,200,{connected:refundGmailConnected(req)});
-  if(action==='refund-document'&&method==='POST')return respond(res,200,refundDownload(body(req)));
-  if(action==='refund-email'&&method==='POST')return respond(res,200,{name:'Draft Refund PrimaKu.eml',mime:'message/rfc822',data:Buffer.from(refundMessage(body(req)),'base64url').toString('base64')});
+  if(action==='refund-document'&&method==='POST')return respond(res,200,await refundDownload(body(req)));
+  if(action==='refund-email'&&method==='POST')return respond(res,200,{name:'Draft Refund PrimaKu.eml',mime:'message/rfc822',data:Buffer.from(await refundMessage(body(req)),'base64url').toString('base64')});
   if(['refund-draft','refund-send'].includes(action)&&method==='POST')return respond(res,201,await deliverRefund(req,body(req),action==='refund-send'));
  }
  if(action==='spotify-search'&&method==='GET')return respond(res,200,await searchSpotify(req,res,email));
