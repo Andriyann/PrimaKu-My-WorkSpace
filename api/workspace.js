@@ -199,12 +199,18 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
     progressCounts.set(key,(progressCounts.get(key)||0)+1);
   }
   const found=status?matching.filter(({cells})=>progressKey(cells)===status):matching;
+  const pksDateColumn=new Map([['sent pks',20],['sign pks',21]]).get(status);
+  const missingPksDate=pksDateColumn===undefined?null:{
+   column:pksDateColumn,
+   clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!String(cells[pksDateColumn]??'').trim()
+    ?[{name:cells[0],row:index+2}]:[])
+  };
   const progressOptions=[...progressLabels].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'id'));
   const progressChart=progressOptions.filter(({value})=>progressCounts.has(value)||value===status)
     .map(({value,label})=>({value,label,count:progressCounts.get(value)||0}))
     .sort((a,b)=>b.count-a.count);
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
-  return respond(res,200,{columns,statuses,progressOptions,progressChart,total:found.length,page,size,
+  return respond(res,200,{columns,statuses,progressOptions,progressChart,missingPksDate,total:found.length,page,size,
    ...(metricData?{metricDetail:{expected:metricData.expected,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
    source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({

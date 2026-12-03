@@ -698,6 +698,13 @@ function addSheetRow(target,columns,refresh){
  return btn('+ Tambah baris',()=>{
    const clinic=target.source==='clinics';
    const checks=new Set([8,9,10,11,12,13,15,16,17]);
+ const missing=d.missingPksDate;
+ const missingRows=new Set(missing?.clinics.map(clinic=>clinic.row));
+ const missingNotice=missing?.clinics.length?h('details',{class:'notice'},
+   h('summary',{},number(missing.clinics.length)+' klinik '+stat.selectedOptions[0].textContent+' belum punya tanggal PKS'),
+   p('Kolom '+d.columns[missing.column]+' kosong di spreadsheet tim. Daftar ini mencakup seluruh klinik dengan status tersebut.'),
+   h('ul',{},missing.clinics.map(clinic=>h('li',{},d.source
+     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):null;
    const dates=new Set([14,20,21,24,25,26,27,29,30]);
    const controls=columns.map((label,i)=>{
      const name=String(i);
@@ -1439,7 +1446,7 @@ function renderClinics(d){
    const value=cells[i]??'';
    if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
      div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
-   if(i===7&&value)return badge(value);
+   if(i===7&&value)return div('',badge(value),missingRows.has(row)?p('Tanggal PKS belum diisi','muted'):null);
    if(checks.has(i)&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
      const checked=String(value).toUpperCase()==='TRUE';
      return h('span',{class:checked?'clinic-check checked':'clinic-check',role:'img','aria-label':checked?'Dicentang':'Tidak dicentang'},checked?'☑':'☐');
@@ -1465,6 +1472,7 @@ function renderClinics(d){
        clinicState={...clinicState,status:'',page:1};
        navigate('clinics');
      },'small'):null):null,
+   missingNotice,
    panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua 31 kolom',
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
      dateControls(clinicState,range=>{

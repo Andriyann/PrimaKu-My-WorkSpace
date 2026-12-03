@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 23:38 WIB — Menampilkan peringatan dan daftar klinik Sent PKS atau Sign PKS yang tanggalnya kosong.
 - 2026-12-03 23:33 WIB — Memindahkan pintasan PKS dan refund ke baris tersendiri di bawah judul Dashboard.
 - 2026-12-03 23:27 WIB — Menambahkan pintasan Buat PKS dan Buat Refund di Dashboard.
 - 2026-12-03 23:23 WIB — Menambahkan generator PKS bernomor otomatis di Akuisisi Task dan draf serta riwayat refund terenkripsi di CS Task.
