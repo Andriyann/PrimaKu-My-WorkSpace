@@ -222,3 +222,5 @@ button.vertical-bar:hover { background: var(--bg); }
   touch-action: none;
   cursor: crosshair;
 }
+
+.notice.success{background:var(--accent-soft);border-color:var(--line);color:var(--accent)}

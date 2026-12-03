@@ -836,7 +836,8 @@ function onePPReviewNotice(refreshTable){
      details.className='notice'+(candidates.length?' warn':'');
      details.replaceChildren(h('summary',{},number(candidates.length)+' klinik perlu validasi One PP'),content);
      paint();
-     holder.replaceChildren(...(candidates.length?[details]:[div('notice','Semua klinik yang tercentang 1PP sudah tercatat berdasarkan nama klinik.')]));
+     holder.replaceChildren(candidates.length?details:div('notice success',
+       '✓ Berhasil! Seluruh klinik yang tercentang 1PP sudah divalidasi dan tercatat di daftar One PP.'));
    }catch(e){holder.replaceChildren(errorBox(e,refresh));}
  };
  if(!demo)void refresh();
@@ -1437,11 +1438,13 @@ function renderClinics(d){
  const checks=new Set([8,9,10,11,12,13,15,16,17]);
  const missing=d.missingPksDate;
  const missingRows=new Set(missing?.clinics.map(clinic=>clinic.row));
+ const pksStatus=missing?.column===20?'Sent PKS':'Sign PKS';
  const missingNotice=missing?.clinics.length?h('details',{class:'notice'},
-   h('summary',{},number(missing.clinics.length)+' klinik '+stat.selectedOptions[0].textContent+' belum punya tanggal PKS'),
+   h('summary',{},number(missing.clinics.length)+' klinik '+pksStatus+' belum punya tanggal PKS'),
    p('Kolom '+d.columns[missing.column]+' kosong di spreadsheet tim. Daftar ini mencakup seluruh klinik dengan status tersebut.'),
    h('ul',{},missing.clinics.map(clinic=>h('li',{},d.source
-     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):null;
+     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):
+   missing?div('notice success','✓ Berhasil! Semua klinik berstatus '+pksStatus+' sudah memiliki tanggal '+pksStatus+'.'):null;
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=cells[i]??'';
