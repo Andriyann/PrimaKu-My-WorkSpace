@@ -698,13 +698,6 @@ function addSheetRow(target,columns,refresh){
  return btn('+ Tambah baris',()=>{
    const clinic=target.source==='clinics';
    const checks=new Set([8,9,10,11,12,13,15,16,17]);
- const missing=d.missingPksDate;
- const missingRows=new Set(missing?.clinics.map(clinic=>clinic.row));
- const missingNotice=missing?.clinics.length?h('details',{class:'notice'},
-   h('summary',{},number(missing.clinics.length)+' klinik '+stat.selectedOptions[0].textContent+' belum punya tanggal PKS'),
-   p('Kolom '+d.columns[missing.column]+' kosong di spreadsheet tim. Daftar ini mencakup seluruh klinik dengan status tersebut.'),
-   h('ul',{},missing.clinics.map(clinic=>h('li',{},d.source
-     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):null;
    const dates=new Set([14,20,21,24,25,26,27,29,30]);
    const controls=columns.map((label,i)=>{
      const name=String(i);
@@ -1442,6 +1435,13 @@ function renderClinics(d){
  search.addEventListener('keydown',e=>{if(e.key==='Enter')filter();});
  stat.addEventListener('change',filter);
  const checks=new Set([8,9,10,11,12,13,15,16,17]);
+ const missing=d.missingPksDate;
+ const missingRows=new Set(missing?.clinics.map(clinic=>clinic.row));
+ const missingNotice=missing?.clinics.length?h('details',{class:'notice'},
+   h('summary',{},number(missing.clinics.length)+' klinik '+stat.selectedOptions[0].textContent+' belum punya tanggal PKS'),
+   p('Kolom '+d.columns[missing.column]+' kosong di spreadsheet tim. Daftar ini mencakup seluruh klinik dengan status tersebut.'),
+   h('ul',{},missing.clinics.map(clinic=>h('li',{},d.source
+     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):null;
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=cells[i]??'';

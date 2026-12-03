@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-03 23:50 WIB — Memperbaiki pemuatan Data Klinik, peringatan tanggal PKS, dan dialog tambah baris.
 - 2026-12-03 23:46 WIB — Menambahkan generator Word SPK One PP dan pintasannya di Data Akuisisi Klinik serta Dashboard.
 - 2026-12-03 23:38 WIB — Menampilkan peringatan dan daftar klinik Sent PKS atau Sign PKS yang tanggalnya kosong.
 - 2026-12-03 23:33 WIB — Memindahkan pintasan PKS dan refund ke baris tersendiri di bawah judul Dashboard.
