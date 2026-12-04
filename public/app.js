@@ -1404,6 +1404,7 @@ function renderDashboard(d){
  const isToday=range.from===day&&range.to===day;
  const retry=()=>navigate('dashboard');
  const weekly=d.weekly;
+ const canCreate=role==='admin'&&!demo&&!menuPresentation;
  const periodDay=input('periodDay','',pksPeriodDay||day,'date');
  periodDay.setAttribute('aria-label','Tanggal dalam periode PKS');
  periodDay.addEventListener('change',()=>{pksPeriodDay=periodDay.value;navigate('dashboard');});
@@ -1417,8 +1418,19 @@ function renderDashboard(d){
    h('a',{class:'btn primary',href:'https://calendar.google.com/calendar/u/0/r/tasks',target:'_blank',rel:'noopener'},'Buka Google Tasks')),
  shortcuts.length?div('row dashboard-shortcuts',shortcuts):null,
  div('dashboard-intro',div('dashboard-intro-stack',dashboardGreeting(),dashboardClock(range,d.calendar,d.googleTasks)),spotifyCard()),
- div('cols',panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',div('today-agenda',agendaList(d.calendar,retry)),btn('Buka kalender',()=>openDaySource('calendar'),'small')),
- panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',div('today-tasks',todayTasks(d.googleTasks)))),
+ div('cols dashboard-schedule',
+   panel(isToday?'Agenda hari ini':'Agenda pada periode','Google Calendar · WIB',
+     div('today-agenda',agendaList(d.calendar,retry)),
+     div('row dashboard-schedule-actions',btn('Buka kalender',()=>openDaySource('calendar'),'small'),
+       canCreate?btn('+ Tambah jadwal',()=>newEvent(),'small primary'):null)),
+   panel(isToday?'Task hari ini':'Task pada periode','Google Tasks · diperbarui otomatis',
+     div('today-tasks',todayTasks(d.googleTasks)),
+     canCreate?div('row dashboard-schedule-actions',btn('+ Tambah task',async()=>{
+       try{
+         const lists=d.googleTasks.lists??(await api('calendar-tasks',range)).lists;
+         if(view==='dashboard')newGoogleTask(lists||[],range.from);
+       }catch(error){notify(error.message,true);}
+     },'small primary')):null)),
  panel('Rentang data Dashboard','Pilih satu tanggal untuk melihat periode PKS yang memuat tanggal tersebut di sheet tim.',
    dateControls(range,next=>{viewDates.set('dashboard',next);navigate('dashboard');}),field('Tanggal dalam periode PKS',periodDay)),
  div('kpis',div('today-agenda-count',agendaCount(d.calendar,range)),div('today-task-count',todayTaskCount(d.googleTasks)),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sent PKS pada periode':'Sent PKS minggu ini',weekly?.sent==null?'—':number(weekly.sent),period),weekly?()=>openPksWeek(weekly,false):null),clickableKpi(kpi(pksPeriodDay&&pksPeriodDay!==day?'Sign PKS pada periode':'Sign PKS minggu ini',weekly?.signed==null?'—':number(weekly.signed),period),weekly?()=>openPksWeek(weekly,true):null)),
@@ -1545,6 +1557,7 @@ function taskMeetingTable(rows){
  ]));
 }
 function newGoogleTask(lists,day){
+ const fromDashboard=view==='dashboard';
  if(!lists.length){notify('Buat daftar di Google Tasks terlebih dahulu.',true);return;}
  const title=input('title','Tambahkan judul');
  title.required=true;
@@ -1559,8 +1572,12 @@ function newGoogleTask(lists,day){
  showModal('Task baru','Tugas disimpan langsung ke Google Tasks akun kerja PrimaKu.',
    submitForm(form,async values=>{
      const task=await api('calendar-task-create',values,true);
-     viewDates.set('calendar-tasks',{from:task.due,to:task.due});
-     await navigate('calendar-tasks');
+     if(fromDashboard){
+       await refreshTodayTasks(true);
+     }else{
+       viewDates.set('calendar-tasks',{from:task.due,to:task.due});
+       await navigate('calendar-tasks');
+     }
      notify('Task tersimpan di Google Tasks.');
    },'Simpan task'));
 }
@@ -1641,7 +1658,8 @@ function meetingGuests({label="Tambahkan tamu",single=false,refund=false,onSelec
  }};
 }
 function newEvent(task=null){
- const day=task?.due||calendarDates().day;
+ const fromDashboard=view==='dashboard';
+ const day=task?.due||(fromDashboard?dashboardDates().from:calendarDates().day);
  const {section,guests,invite,search}=meetingGuests();
  const meet=h('input',{name:'meet',type:'checkbox',checked:true});
  const requestId=crypto.randomUUID();
@@ -1663,13 +1681,18 @@ function newEvent(task=null){
        ...values,requestId,meet:meet.checked,invite:invite.checked,guests:[...guests.keys()],
        attachments:values.attachments.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
      },true);
-     const start=values.start.slice(0,10);
-     viewDates.set('calendar',{from:start,to:values.end.slice(0,10)});
-     await navigate('calendar');
+     if(fromDashboard){
+       await refreshTodayTasks(true);
+     }else{
+       const start=values.start.slice(0,10);
+       viewDates.set('calendar',{from:start,to:values.end.slice(0,10)});
+       await navigate('calendar');
+     }
      notify(result.meetStatus==='failure'?'Jadwal tersimpan. Google gagal membuat link Meet.':
        result.meetStatus==='pending'?'Jadwal tersimpan. Google sedang membuat link Meet.':'Jadwal tersimpan di Google Calendar.');
      if(result.meetStatus==='pending')setTimeout(()=>{
-       if(view==='calendar'&&!modal.open)navigate('calendar',false);
+       if(fromDashboard)void refreshTodayTasks(true);
+       else if(view==='calendar'&&!modal.open)navigate('calendar',false);
      },4500);
    },'Buat jadwal'));
 }

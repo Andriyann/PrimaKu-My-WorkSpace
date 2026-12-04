@@ -227,3 +227,7 @@ button.vertical-bar:hover { background: var(--bg); }
 
 .note-editor{min-height:9rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .note-toolbar{flex-wrap:wrap;margin-bottom:8px}
+
+.dashboard-schedule>.panel{display:flex;flex-direction:column}
+.dashboard-schedule-actions{margin-top:auto;padding-top:12px;justify-content:flex-end}
+.dashboard-schedule-actions>button:first-child:not(:only-child){margin-right:auto}
