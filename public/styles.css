@@ -257,3 +257,9 @@ button.vertical-bar:hover { background: var(--bg); }
 .pivot-source-total { margin: 10px 0 16px; text-align: end; }
 .pivot-results td { vertical-align: middle; }
 .pivot-results td .btn.ghost { padding-block: 3px; text-align: start; }
+
+.sheet-tab-toolbar { align-items: end; }
+.sheet-tab-picker { display: grid; gap: 4px; min-width: 0; }
+.sheet-tab-picker label { color: var(--ink); font-size: .85rem; font-weight: 700; cursor: pointer; }
+.sheet-tab-picker label span { color: var(--accent); font-size: 1.1rem; }
+.sheet-tab-picker select { max-width: min(100%, 24rem); }

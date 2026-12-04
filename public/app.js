@@ -1235,7 +1235,9 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
    q?btn('Hapus pencarian',()=>{search.value='';search.focus();scheduleSearch(0);},'small'):null,searchStatus);
  searchForm.addEventListener('submit',event=>{event.preventDefault();scheduleSearch(0);});
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
- tabs.setAttribute('aria-label','Tab spreadsheet');
+ tabs.id='linked-sheet-tab';
+ const tabPicker=div('sheet-tab-picker',
+   h('label',{for:tabs.id},h('span',{'aria-hidden':'true'},'↳'),' Pilih tab sheet'),tabs);
  tabs.addEventListener('change',()=>showSource(item,1,tabs.value,search.value.trim()));
  const showActions=canEditSheets();
  const grid=table([...(showActions?['Aksi']:[]),...filterColumns(data.columns,key,refilter,(column,query)=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column,...query}))],data.rows.map(({row,cells})=>[
@@ -1256,7 +1258,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
    data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,search.value.trim(),next)):null,
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
      review,searchForm,
-     div('toolbar',tabs,btn('Muat ulang',()=>reload(),'small'),resetFilters(key,refilter)),
+     div('toolbar sheet-tab-toolbar',tabPicker,btn('Muat ulang',()=>reload(),'small'),resetFilters(key,refilter)),
      data.columns.length?dateControls(getDates(key),range=>{viewDates.set(key,range);refilter();},
        data.columns.map((label,i)=>({value:String(i),label}))):null,
      grid,
