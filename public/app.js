@@ -2,20 +2,22 @@
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toastEl=document.querySelector('#toast');
 const fmt=new Intl.NumberFormat('id-ID'),today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 let role='anonymous',demo=false,view='dashboard',overview=null,clinicState={q:'',status:'',page:1},pksCache=[],requestId=0,toastTimer;
-const h=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===null||v===undefined||v===false)continue;if(k.startsWith('on')&&typeof v==='function')n.addEventListener(k.slice(2),v);else if(k==='class')n.className=v;else if(k==='checked'||k==='disabled'||k==='selected')n[k]=Boolean(v);else if(k==='value')n.value=v;else n.setAttribute(k,String(v));}for(const ch of children.flat(Infinity))if(ch!==null&&ch!==undefined&&ch!==false)n.append(ch instanceof Node?ch:document.createTextNode(String(ch)));return n;};
+const isBlankData=value=>value==null||(typeof value==='string'&&/^(?:(?:null\s*)+|undefined)?$/i.test(value.trim()));
+const displayData=value=>isBlankData(value)?'—':typeof value==='boolean'?String(value):value;
+const h=(tag,attrs={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(v===null||v===undefined||v===false)continue;if(k.startsWith('on')&&typeof v==='function')n.addEventListener(k.slice(2),v);else if(k==='class')n.className=v;else if(k==='checked'||k==='disabled'||k==='selected')n[k]=Boolean(v);else if(k==='value')n.value=v;else n.setAttribute(k,String(v));}for(const ch of children.flat(Infinity))if(ch!==null&&ch!==undefined&&ch!==false)n.append(ch instanceof Node?ch:document.createTextNode(String(typeof ch==='string'&&ch.trim()&&isBlankData(ch)?'—':ch)));return n;};
 const div=(cls,...c)=>h('div',{class:cls},...c),p=(s,cls='')=>h('p',{class:cls},s),btn=(s,fn,cls='',attrs={})=>h('button',{type:'button',class:'btn '+cls,onclick:fn,...attrs},s),link=(label,url,cls='')=>url&&/^https:\/\/(drive|docs|mail|calendar)\.google\.com\//.test(url)?h('a',{class:cls,href:url,target:'_blank',rel:'noopener noreferrer'},label):h('span',{class:'muted'},'—');
-const badge=v=>{let t=String(v||'—');let c=/SIGNED VERIFIED|Sign PKS|RETURNED|Done|Live|Selesai|Terverifikasi/.test(t)?'good':/PENDING|Sent PKS|High|In Progress|Follow-up|NEED REVIEW/.test(t)?'warn':/Rejected|Blocked|Urgent|Gagal|Conflict/.test(t)?'bad':'info';return h('span',{class:'badge '+c},t);};
+const badge=v=>{let t=String(displayData(v));let c=/SIGNED VERIFIED|Sign PKS|RETURNED|Done|Live|Selesai|Terverifikasi/.test(t)?'good':/PENDING|Sent PKS|High|In Progress|Follow-up|NEED REVIEW/.test(t)?'warn':/Rejected|Blocked|Urgent|Gagal|Conflict/.test(t)?'bad':'info';return h('span',{class:'badge '+c},t);};
 const input=(name,placeholder='',value='',type='text')=>h('input',{class:'input',name,type,placeholder,value});
 const select=(name,opts,val='')=>{let n=h('select',{name},opts.map(o=>h('option',{value:typeof o==='string'?o:o.value},typeof o==='string'?o:o.label)));n.value=val;return n;};
 const field=(label,el,wide=false)=>div('field'+(wide?' wide':''),h('label',{},label),el);
 const textArea=(name,val='',ph='')=>{let n=h('textarea',{name,rows:3,placeholder:ph});n.value=val;return n;};
 const formVals=f=>Object.fromEntries(new FormData(f).entries());
 const number=n=>fmt.format(Number(n)||0);
-function dateText(s){if(!s)return '—';if(/^\d{4}-\d{2}-\d{2}$/.test(s))return new Date(s+'T12:00:00+07:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'});return String(s);}
+function dateText(s){if(isBlankData(s))return '—';if(/^\d{4}-\d{2}-\d{2}$/.test(s))return new Date(s+'T12:00:00+07:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'});return String(s);}
 function iso(v){if(typeof v==='number'&&v>20000&&v<100000)return new Date((Math.floor(v)-25569)*86400000).toISOString().slice(0,10);if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);const m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';}
 function notify(msg,err=false){toastEl.textContent=msg;toastEl.className='visible'+(err?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.className='',5500);}
 async function api(action,params={},post=false){const url='/api/workspace?'+new URLSearchParams({action,...(!post?params:{})});const r=await fetch(url,{method:post?'POST':'GET',credentials:'same-origin',...(post?{headers:{'Content-Type':'application/json'},body:JSON.stringify(params)}:{})});const out=await r.json().catch(()=>({error:'Respons server tidak valid'}));if(!r.ok)throw new Error(out.error||`Server ${r.status}`);return out;}
-function table(headers,rows){if(!rows.length)return div('empty','Belum ada data yang cocok.');return h('div',{class:'table-wrap',tabindex:0,'aria-label':'Tabel data, dapat digulir'},h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},x)))))));}
+function table(headers,rows,blank='—'){if(!rows.length)return div('empty','Belum ada data yang cocok.');return h('div',{class:'table-wrap',tabindex:0,'aria-label':'Tabel data, dapat digulir'},h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},isBlankData(x)?blank:displayData(x))))))));}
 function panel(title,sub,...content){return div('panel',div('panel-header',div('',h('h2',{},title),sub?p(sub):null)),content);}
 const kpi=(label,val,note,mark='')=>div('kpi',h('span',{class:'label'},label),h('div',{class:'number'},val),mark?h('span',{class:'mark'},mark):null,note?h('small',{},note):null);
 function bars(entries,max,onSelect){
@@ -923,7 +925,7 @@ const pivotOperations=[
  ['rows','Jumlah baris'],['count','COUNTA · Isi terisi'],['numbers','COUNT · Angka'],
  ['sum','SUM · Total'],['average','AVERAGE · Rata-rata'],['min','MIN · Minimum'],['max','MAX · Maksimum']
 ];
-const pivotLabel=value=>String(value??'').trim();
+const pivotLabel=value=>isBlankData(value)?'':String(value).trim();
 function buildPivot(source,layout){
  const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
  const columnGroups=new Map();
@@ -960,7 +962,7 @@ function buildPivot(source,layout){
      columnGroups.set(subtotalKey,prefix);
      return [subtotalKey];
    });
-   const values=layout.values.map(({column})=>({filled:cell(row,column)!=='',number:row.raw[column]}));
+   const values=layout.values.map(({column})=>({filled:cell(row,column)!=='',number:row.raw?.[column]}));
    let node=root;
    for(const dimension of [null,...layout.rows]){
      if(dimension){
@@ -1133,7 +1135,7 @@ function openPivot(title,load){
      result.replaceChildren(p(number(matched)+' baris sumber','muted'),
        pivot.columns.length>visibleColumns.filter(entry=>entry.key!==totalKey||!layout.columns.length).length?
          p('Terlalu banyak kategori kolom untuk ditampilkan sekaligus. Persempit Filter pivot untuk melihat kategori lainnya.','muted'):null,
-       table(headers,body.slice(page*100,page*100+100)),
+       table(headers,body.slice(page*100,page*100+100),''),
        body.length>100?div('pager',p('Halaman '+(page+1)+' dari '+Math.ceil(body.length/100),'muted'),
          div('row',btn('Sebelumnya',()=>{page--;paintResult();},'small',{disabled:page===0}),
            btn('Berikutnya',()=>{page++;paintResult();},'small',{disabled:(page+1)*100>=body.length}))):null,
@@ -1770,7 +1772,7 @@ function renderClinics(d){
    missing?div('notice success','✓ Berhasil! Semua klinik berstatus '+pksStatus+' sudah memiliki tanggal '+pksStatus+'.'):null;
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
-   const value=cells[i]??'';
+   const value=isBlankData(cells[i])?'':cells[i];
    if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
      div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
    if(i===7&&value)return div('',badge(value),missingRows.has(row)?p('Tanggal PKS belum diisi','muted'):null);
@@ -1831,7 +1833,7 @@ function renderPks(d){const s=filterByDate(d.rows,getDates('pks'),row=>row.submi
  btn('Muat ulang data',()=>navigate('pks'),'small'),
  localPivotButton('Monitoring PKS',['Klinik','Pengajuan','Dikembalikan','Status','Hari pending','Verifikasi'],()=>s
    .filter(r=>(r.name+' '+r.filename).toLowerCase().includes(filter.value.toLowerCase())&&(!status.value||r.status===status.value))
-   .map(r=>[r.name,r.submitted,r.returned,r.status,r.age===''?null:Number(r.age),r.verification]))),pksSyncNotice(d.sync),localDateControls('pks'),div('kpis',kpi('Total',number(s.length),'Data monitoring'),kpi('Returned / Verified',number(s.filter(r=>['RETURNED','SIGNED VERIFIED'].includes(r.status)).length),'Dokumen dikembalikan'),kpi('Pending',number(s.filter(r=>r.status==='PENDING').length),'Belum ada balasan cocok'),kpi('Signed Verified',number(s.filter(r=>r.status==='SIGNED VERIFIED').length),'Verifikasi manual')),div('notice','Returned bukan bukti bahwa tanda tangan sudah diperiksa. Review hanya setelah membuka dokumen asli.'),panel('Register PKS','PDF tersimpan di Drive; data email diperbarui Apps Script.',div('toolbar',div('search',filter),status),holder)];}
+   .map(r=>[r.name,r.submitted,r.returned,r.status,isBlankData(r.age)?null:Number(r.age),r.verification]))),pksSyncNotice(d.sync),localDateControls('pks'),div('kpis',kpi('Total',number(s.length),'Data monitoring'),kpi('Returned / Verified',number(s.filter(r=>['RETURNED','SIGNED VERIFIED'].includes(r.status)).length),'Dokumen dikembalikan'),kpi('Pending',number(s.filter(r=>r.status==='PENDING').length),'Belum ada balasan cocok'),kpi('Signed Verified',number(s.filter(r=>r.status==='SIGNED VERIFIED').length),'Verifikasi manual')),div('notice','Returned bukan bukti bahwa tanda tangan sudah diperiksa. Review hanya setelah membuka dokumen asli.'),panel('Register PKS','PDF tersimpan di Drive; data email diperbarui Apps Script.',div('toolbar',div('search',filter),status),holder)];}
 function editPks(r){const f=h('form',{},div('form-grid',field('Verifikasi',select('verification',['Belum diverifikasi','Terverifikasi','Perlu review'],['Belum diverifikasi','Terverifikasi','Perlu review'].includes(r.verification)?r.verification:'Belum diverifikasi'),true),field('Catatan',textArea('note',r.note),true)),p('Pilih Terverifikasi hanya setelah mengecek dokumen secara manual.','muted'),r.pdf?link('Buka PDF asli ↗',r.pdf):p('PDF belum ada.','muted'));showModal(r.name,'Verifikasi internal',submitForm(f,async v=>{await api('pks-update',{...v,row:r.row,name:r.name,expectedVerification:r.verification,expectedNote:r.note},true);notify('Verifikasi disimpan.');await navigate('pks');}));}
 function renderRekap(d){let q=input('q','Cari nama dokumen'),holder=div('');const paint=()=>{let rs=filterByDate(d.rows,getDates('rekap'),row=>row.date).filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase()));holder.replaceChildren(p(`${number(rs.length)} dokumen`,'muted'),table(['Nama file','Tanggal diubah','Ukuran (KB)','Dokumen'],rs.map(r=>[r.name,r.date||'—',r.size??'—',link('Buka PDF ↗',r.url)])));};q.addEventListener('input',paint);paint();return [heading('Arsip PKS','Metadata dokumen dari Rekap PKS',d.source?link('Buka tab Rekap PKS ↗',d.source,'btn'):null),panel('Dokumen kerja sama','Tanggal diubah · akses file mengikuti izin Google Drive.',localDateControls('rekap'),q,
  localPivotButton('Arsip PKS',['Nama file','Tanggal diubah','Ukuran (KB)'],()=>filterByDate(d.rows,getDates('rekap'),r=>r.date)

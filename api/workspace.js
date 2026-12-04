@@ -10,7 +10,7 @@ import {appendSheetRow,sheetCellAction} from '../lib/sheet-actions.js';
 import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
-import {parseFilters,matchesFilters,filterChoices,parseFilterColumn} from '../lib/table-filters.js';
+import {parseFilters,matchesFilters,filterChoices,parseFilterColumn,sheetCellText} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote,updateNote} from '../lib/notes-doc.js';
 import {previewLinked} from '../lib/linked-sheet.js';
@@ -202,9 +202,9 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const matching=rows.map((cells,index)=>({cells,row:index+2,hits:matchMetric?.(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
    (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[dateColumn],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,clinicTableWidth).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
   const columns=Array.from({length:Math.min(header.length,clinicTableWidth)},(_,i)=>header[i]||col(i));
-  const progressKey=cells=>norm(cells[7])||'__blank__';
+  const progressKey=cells=>norm(sheetCellText(cells[7]))||'__blank__';
   const progressLabels=new Map(rows.filter(cells=>norm(cells[0])).map(cells=>[
-    progressKey(cells),String(cells[7]??'').trim()||'Belum diisi'
+    progressKey(cells),sheetCellText(cells[7])||'Belum diisi'
   ]));
   const progressCounts=new Map();
   for(const {cells} of matching){
@@ -215,7 +215,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   if(params.pivotSource==='1')return respond(res,200,{columns,rows:found.map(({row,cells})=>({cells,raw:rawDates[row-2]||[]}))});
   const missingPksDate=pksDateColumn<0?null:{
    column:pksDateColumn,letter:col(pksDateColumn),status,
-   clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!String(cells[pksDateColumn]??'').trim()
+   clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!sheetCellText(cells[pksDateColumn])
     ?[{name:cells[0],row:index+2}]:[])
   };
   const progressOptions=[...progressLabels].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'id'));
