@@ -136,8 +136,8 @@ async function exportTableRows(action,params){
    const indices=[0,...columns.slice(first,first+7).map((_,i)=>first+i)];
    parts.push(div('print-table-part',
      parts.length?h('h2',{},'Kolom '+(first+1)+'–'+Math.min(first+7,columns.length)):null,
-     table(['Baris',...indices.map(index=>columns[index])],
-       rows.map(({row,cells})=>[row,...indices.map(index=>cells[index]??'')]))));
+     table(indices.map(index=>columns[index]),
+       rows.map(({cells})=>indices.map(index=>cells[index]??'')))));
  }
  return div('',p(number(rows.length)+' baris sesuai filter aktif','muted'),parts);
 }
@@ -1226,11 +1226,13 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
  tabs.setAttribute('aria-label','Tab spreadsheet');
  tabs.addEventListener('change',()=>showSource(item,1,tabs.value,search.value.trim()));
- const grid=table(['Baris',...filterColumns(data.columns,key,refilter,(column,query)=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column,...query}))],data.rows.map(({row,cells})=>[
-   div('',row,div('',sheetRowActions({source:item.id,gid:String(data.gid)},row,cells,data.columns,()=>reload()))),
+ const showActions=canEditSheets();
+ const grid=table([...(showActions?['Aksi']:[]),...filterColumns(data.columns,key,refilter,(column,query)=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column,...query}))],data.rows.map(({row,cells})=>[
+   ...(showActions?[sheetRowActions({source:item.id,gid:String(data.gid)},row,cells,data.columns,()=>reload())]:[]),
    ...data.columns.map((_,i)=>cells[i]??'')
  ]));
- grid.classList.add('clinic-grid','source-grid');
+ grid.classList.add('clinic-grid');
+ if(showActions)grid.classList.add('source-grid');
  if(data.rows.length){
    grid.tabIndex=0;
    grid.setAttribute('aria-label','Data spreadsheet. Geser horizontal untuk melihat kolom lain.');
