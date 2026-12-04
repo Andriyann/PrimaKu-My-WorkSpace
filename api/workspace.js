@@ -32,6 +32,8 @@ async function readTeamOverview(day=today()){
  return teamOverview(clinics,day,dashboard);
 }
 async function tabRows(tab,range){return values(cfg().personal,tab,range);}
+const sheetUrl=(id,gid)=>'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/edit#gid='+gid;
+
 
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');const action=String(req.query?.action||'session');try{
  const method=req.method;
@@ -121,7 +123,8 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return respond(res,200,await tasksForDay(from,to,req.query.completed==='1',req.query.pending==='1'));
  }
  if(action==='acquisition-periods'&&method==='GET'){
-  return respond(res,200,readAcquisitionPeriods(await values(cfg().team,tabs.dashboard,'A1:60')));
+  const {team}=cfg();
+  return respond(res,200,{...readAcquisitionPeriods(await values(team,tabs.dashboard,'A1:60')),source:sheetUrl(team,1494855048)});
  }
  if(action==='one-pp-review'&&method==='GET')return respond(res,200,await onePPReview());
  if(action==='one-pp-review'&&method==='POST'){
@@ -231,7 +234,17 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   });
  }
  if(action==='clinic-update'&&method==='POST'){const b=body(req),key=clean(b.key,1500),i=Number(b.field);if(!Number.isInteger(i)||!fields[i])throw fail('Kolom tidak valid');const c=cfg(),rows=await values(c.personal,tabs.clinic,'A1:AH'),idx=uniqueRow(rows,key),old=rows[idx][i]??'';if(!equal(old,b.expected))throw fail('Data telah berubah. Muat ulang sebelum menyimpan.',409);const range=`${col(i)}${idx+1}`;const info=await cellInfo(c.personal,tabs.clinic,range);if(info.userEnteredValue?.formulaValue)throw fail('Formula tidak boleh ditimpa',409);const next=normalizeField(i,b.value);if(!allowedValidation(info.dataValidation,next))throw fail('Nilai tidak memenuhi validasi spreadsheet',409);const check=await values(c.personal,tabs.clinic,`A${idx+1}:AH${idx+1}`);if(keyOf(check[0])!==key||!equal(check[0]?.[i],old))throw fail('Baris berubah sebelum penyimpanan',409);await write(c.personal,tabs.clinic,range,[[next]]);return respond(res,200,{ok:true,message:'Disimpan di workspace. Sinkronisasi tim mengikuti jadwal Apps Script.'});}
- if(action==='pks'&&method==='GET'){const rows=await tabRows(tabs.pks,'A1:K');return respond(res,200,{rows:rows.slice(1).map((r,i)=>({row:i+2,name:r[0]||'',submitted:displayDate(r[1])||r[1]||'',returned:displayDate(r[2])||r[2]||'',status:r[3]||'',age:r[4]??'',pdf:textLink(r[5]),submission:textLink(r[6]),reply:textLink(r[7]),verification:r[8]||'',note:r[9]||'',filename:r[10]||''})).filter(r=>r.name)});}
+ if(action==='pks'&&method==='GET'){
+  const {personal}=cfg();
+  const [rows,logs]=await batchValues(personal,[[tabs.pks,'A1:K'],[tabs.log,'A1:D']]);
+  const syncRuns=logs.slice(1).filter(row=>row[0]&&['Gmail → PKS Monitoring','Gmail & arsip PKS'].includes(row[1]));
+  const runInfo=row=>row?{at:String(row[0]),status:row[2]}:null;
+  return respond(res,200,{source:sheetUrl(personal,100),logSource:sheetUrl(personal,103),
+   sync:{latest:runInfo(syncRuns.at(-1)),success:runInfo(syncRuns.findLast(row=>row[2]==='Selesai')),day:today()},
+   rows:rows.slice(1).map((r,i)=>({row:i+2,name:r[0]||'',submitted:displayDate(r[1])||r[1]||'',
+    returned:displayDate(r[2])||r[2]||'',status:r[3]||'',age:r[4]??'',pdf:textLink(r[5]),submission:textLink(r[6]),
+    reply:textLink(r[7]),verification:r[8]||'',note:r[9]||'',filename:r[10]||''})).filter(r=>r.name)});
+ }
  if(action==='pks-update'&&method==='POST'){const b=body(req),n=Number(b.row);if(!Number.isInteger(n)||n<2||n>50000)throw fail('Baris tidak valid');const r=(await tabRows(tabs.pks,`A${n}:K${n}`))[0]||[];if(r[0]!==b.name||!equal(r[8],b.expectedVerification)||!equal(r[9],b.expectedNote))throw fail('Data berubah. Muat ulang.',409);const status=clean(b.verification,100);if(!['Belum diverifikasi','Terverifikasi','Perlu review'].includes(status))throw fail('Status verifikasi tidak valid');if(status==='Terverifikasi'&&!r[5])throw fail('Dokumen belum tersedia');const updates=[[`I${n}`,status],[`J${n}`,clean(b.note,2000)]];if(status==='Terverifikasi'&&['RETURNED','SIGNED VERIFIED'].includes(r[3]))updates.push([`D${n}`,'SIGNED VERIFIED']);else if(r[3]==='SIGNED VERIFIED'&&status!=='Terverifikasi')updates.push([`D${n}`,'RETURNED']);await writeCells(cfg().personal,tabs.pks,updates);return respond(res,200,{ok:true});}
  if(action==='notes'&&method==='GET'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuka Personal Notes.',403);
@@ -255,7 +268,16 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='calendar-create'&&method==='POST'){
   return respond(res,200,await createCalendarEvent(body(req),session(req).email));
  }
- if(action==='rekap'&&method==='GET'){const r=await tabRows(tabs.rekap,'A1:E');return respond(res,200,{rows:r.slice(1).filter(x=>x[0]).map(x=>({name:x[0],date:x[2],size:x[3],url:textLink(x[4])}))});}
- if(action==='logs'&&method==='GET'){const [logs,conflicts]=await batchValues(cfg().personal,[[tabs.log,'A1:D'],[tabs.conflict,'A1:G']]);return respond(res,200,{logs:logs.slice(1).filter(r=>r[0]).slice(-100).reverse(),conflicts:conflicts.slice(1).filter(r=>r[0]).slice(-200).reverse()});}
+ if(action==='rekap'&&method==='GET'){
+  const {personal}=cfg();
+  const metadata=await google('https://sheets.googleapis.com/v4/spreadsheets/'+encodeURIComponent(personal)+'?fields=sheets.properties(title,sheetId)');
+  const sheets=metadata.sheets.map(sheet=>sheet.properties);
+  const tab=sheets.find(sheet=>sheet.title===tabs.rekap)||sheets.find(sheet=>sheet.title==='Tim · '+tabs.rekap);
+  if(!tab)throw fail('Tab Rekap PKS tidak ditemukan.',404);
+  const rows=await values(personal,tab.title,'A1:E');
+  return respond(res,200,{source:sheetUrl(personal,tab.sheetId),rows:rows.slice(1).filter(r=>r[0])
+   .map(r=>({name:r[0],date:r[2],size:r[3],url:textLink(r[4])}))});
+ }
+ if(action==='logs'&&method==='GET'){const [logs,conflicts]=await batchValues(cfg().personal,[[tabs.log,'A1:D'],[tabs.conflict,'A1:G']]);return respond(res,200,{logSource:sheetUrl(cfg().personal,103),conflictSource:sheetUrl(cfg().personal,104),logs:logs.slice(1).filter(r=>r[0]).slice(-100).reverse(),conflicts:conflicts.slice(1).filter(r=>r[0]).slice(-200).reverse()});}
  return respond(res,404,{error:'Endpoint tidak ditemukan'});
  }catch(e){console.error('Workspace:',action,e.status||500,e.message?.slice(0,160));return respond(res,e.status||500,{error:cleanError(e)});}}
