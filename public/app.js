@@ -17,6 +17,14 @@ function dateText(s){if(isBlankData(s))return '—';if(/^\d{4}-\d{2}-\d{2}$/.tes
 function iso(v){if(typeof v==='number'&&v>20000&&v<100000)return new Date((Math.floor(v)-25569)*86400000).toISOString().slice(0,10);if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);const m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';}
 function notify(msg,err=false){toastEl.textContent=msg;toastEl.className='visible'+(err?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.className='',5500);}
 async function api(action,params={},post=false){const url='/api/workspace?'+new URLSearchParams({action,...(!post?params:{})});const r=await fetch(url,{method:post?'POST':'GET',credentials:'same-origin',...(post?{headers:{'Content-Type':'application/json'},body:JSON.stringify(params)}:{})});const out=await r.json().catch(()=>({error:'Respons server tidak valid'}));if(!r.ok)throw new Error(out.error||`Server ${r.status}`);return out;}
+function sheetPageSummary({page,size,total,rows}){
+ const start=rows.length?(page-1)*size+1:0;
+ const end=rows.length?start+rows.length-1:0;
+ const visible=start===end?number(end):number(start)+'–'+number(end);
+ return h('p',{class:'muted'},
+   'Halaman '+number(page)+' dari '+number(Math.max(1,Math.ceil(total/size)))+' · ',
+   h('strong',{},visible+' dari '+number(total)+' baris'));
+}
 function table(headers,rows,blank='—'){if(!rows.length)return div('empty','Belum ada data yang cocok.');return h('div',{class:'table-wrap',tabindex:0,'aria-label':'Tabel data, dapat digulir'},h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},isBlankData(x)?blank:displayData(x))))))));}
 function panel(title,sub,...content){return div('panel',div('panel-header',div('',h('h2',{},title),sub?p(sub):null)),content);}
 const kpi=(label,val,note,mark='')=>div('kpi',h('span',{class:'label'},label),h('div',{class:'number'},val),mark?h('span',{class:'mark'},mark):null,note?h('small',{},note):null);
@@ -1189,7 +1197,8 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
      history.replaceState({workspace:{...route,source:sourceView,key}},'');
    }
  }
- const {item,page,gid,q='',participation=''}=sourceView;
+ const {item,gid,q='',participation=''}=sourceView;
+ const {page}=data;
  const key=sourceFilterKey(item,gid);
  const reload=(nextPage=page)=>showSource(item,nextPage,gid,q,participation);
  const refilter=()=>showSource(item,1,gid,search.value.trim(),participation);
@@ -1262,7 +1271,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
      data.columns.length?dateControls(getDates(key),range=>{viewDates.set(key,range);refilter();},
        data.columns.map((label,i)=>({value:String(i),label}))):null,
      grid,
-     div('pager',p('Halaman '+page+(data.total==null?'':' · '+number(data.total)+' hasil'),'muted'),div('row',
+     div('pager',sheetPageSummary(data),div('row',
        btn('Sebelumnya',()=>reload(page-1),'small',{disabled:page===1}),
        btn('Berikutnya',()=>reload(page+1),'small',{disabled:!data.more}))))
  ];
@@ -1802,7 +1811,7 @@ function renderClinics(d){
    grid.tabIndex=0;
    grid.setAttribute('aria-label','Tabel klinik. Geser horizontal untuk melihat semua kolom.');
  }
- const move=step=>{clinicState.page+=step;navigate('clinics');};
+ const move=step=>{clinicState.page=d.page+step;navigate('clinics');};
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
      canEditSheets()?btn('Buat SPK One PP',()=>navigate('spk-one-pp')):null,
@@ -1825,7 +1834,7 @@ function renderClinics(d){
        p(number(d.total)+' klinik cocok · '+number(d.metricDetail.matches)+' catatan cocok'+
          (d.metricDetail.expected==null?'':' · '+number(d.metricDetail.expected)+' di Dashboard Data Klinik')),
        btn('Hapus filter metrik',()=>applyStatus(''),'small')):null,grid,
-     div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),
+     div('pager',sheetPageSummary(d),
        div('row',btn('←',()=>move(-1),'small',{disabled:d.page<=1}),
          btn('→',()=>move(1),'small',{disabled:d.page*d.size>=d.total}))))
  ];

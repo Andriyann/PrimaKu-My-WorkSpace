@@ -78,3 +78,24 @@ test('pivot source preserves filtered rows and raw numeric alignment beyond page
     undefined,undefined,{pivotSource:'1',q:'timur'});
   assert.deepEqual(result,{columns:['Wilayah','Nominal'],rows:[{cells:['Timur','-Rp 500'],raw:['Timur',-500]}]});
 });
+
+test('unfiltered linked tabs paginate 100 populated rows and report the exact total',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>{
+    const path=decodeURIComponent(new URL(url).pathname);
+    if(path.endsWith('A1:B10'))return Response.json({values:[['Klinik','Status']]});
+    if(path.endsWith('A2:B150'))return Response.json({values:[
+      [],...Array.from({length:101},(_,i)=>['Klinik '+(i+1),'Aktif']),['null','']
+    ]});
+    return Response.json({sheets:[{properties:{title:'Tab baru',sheetId:2,gridProperties:{rowCount:150,columnCount:2}}}]});
+  });
+  const url='https://docs.google.com/spreadsheets/d/source/edit';
+  const first=await previewLinked(url,1,'2');
+  const last=await previewLinked(url,2,'2');
+  assert.equal(first.total,101);
+  assert.equal(first.rows.length,100);
+  assert.equal(first.more,true);
+  assert.equal(last.page,2);
+  assert.equal(last.total,101);
+  assert.equal(last.more,false);
+  assert.deepEqual(last.rows,[{row:103,cells:['Klinik 101','Aktif']}]);
+});

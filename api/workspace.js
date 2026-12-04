@@ -10,7 +10,7 @@ import {appendSheetRow,sheetCellAction} from '../lib/sheet-actions.js';
 import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
-import {parseFilters,matchesFilters,filterChoices,parseFilterColumn,sheetCellText} from '../lib/table-filters.js';
+import {parseFilters,matchesFilters,filterChoices,parseFilterColumn,sheetCellText,sheetPageSize} from '../lib/table-filters.js';
 import {uploadDocument} from '../lib/upload.js';
 import {listNotes,createNote,updateNote} from '../lib/notes-doc.js';
 import {previewLinked} from '../lib/linked-sheet.js';
@@ -197,7 +197,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const dateColumn=exactWeek?pksDateColumn:params.dateColumn===undefined?dateColumns[0]:parseFilterColumn(params.dateColumn,clinicTableWidth);
   const matchMetric=metricData&&acquisitionClinicMatcher(metric,range,metricData.formula,header);
   const q=norm(clean(params.q,150));
-  const page=Math.max(1,Math.min(500,Number.parseInt(params.page)||1)),size=40;
+  const size=sheetPageSize;
   const filters=parseFilters(params.filters,clinicTableWidth);
   const matching=rows.map((cells,index)=>({cells,row:index+2,hits:matchMetric?.(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
    (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[dateColumn],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,clinicTableWidth).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
@@ -213,6 +213,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   }
   const found=status?matching.filter(({cells})=>progressKey(cells)===status):matching;
   if(params.pivotSource==='1')return respond(res,200,{columns,rows:found.map(({row,cells})=>({cells,raw:rawDates[row-2]||[]}))});
+  const page=Math.min(Math.max(1,Number.parseInt(params.page)||1),Math.max(1,Math.ceil(found.length/size)));
   const missingPksDate=pksDateColumn<0?null:{
    column:pksDateColumn,letter:col(pksDateColumn),status,
    clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!sheetCellText(cells[pksDateColumn])

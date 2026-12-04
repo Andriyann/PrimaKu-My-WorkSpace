@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 16:25 WIB — Menampilkan hingga 100 baris per halaman beserta rentang dan total data pada semua tab spreadsheet serta Data Akuisisi Klinik.
 - 2026-12-04 16:11 WIB — Menambahkan petunjuk Pilih tab sheet di atas dropdown spreadsheet yang ditautkan.
 - 2026-12-04 15:36 WIB — Merapatkan baris detail pivot, menebalkan jumlah baris di kanan bawah tabel, dan menghapus teks null dari elemen opsional.
 - 2026-12-04 15:26 WIB — Menghapus nomor baris otomatis dari tabel spreadsheet dan ekspor PDF serta menempatkan tombol edit di kolom Aksi.
