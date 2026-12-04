@@ -237,3 +237,19 @@ button.vertical-bar:hover { background: var(--bg); }
   .table-wrap .table thead th{position:sticky;top:0;z-index:2;background:var(--bg);box-shadow:0 1px var(--line)}
   .table-wrap.clinic-grid .table thead th:first-child{z-index:3}
 }
+.pivot-modal { width: min(96vw, 1480px); max-width: none; }
+.pivot-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 22px; align-items: start; }
+.pivot-results { min-width: 0; }
+.pivot-editor { display: grid; gap: 12px; max-height: 72dvh; overflow: auto; padding: 0 6px 8px 16px; border-inline-start: 1px solid var(--line); }
+.pivot-editor h3, .pivot-section h3 { margin: 0; }
+.pivot-section { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pivot-field { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--bg); }
+.pivot-field-heading { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pivot-field-heading .btn { padding: 3px 7px; }
+.pivot-check { display: flex; align-items: center; gap: 8px; font-size: .9rem; }
+.pivot-results .table-wrap { max-block-size: min(48dvh, 32rem); }
+@media (max-width: 760px) {
+  .pivot-layout { grid-template-columns: minmax(0, 1fr); }
+  .pivot-editor { grid-row: 1; max-height: 36dvh; padding-inline: 0; border-inline-start: 0; }
+}
+.pivot-filter-values { max-height: 140px; overflow: auto; display: grid; gap: 4px; }

@@ -61,3 +61,20 @@ test('pivot aggregates filtered rows across pages using native numeric values',a
     [{column:2,operator:'equals',value:'Aktif'}],undefined,{pivotColumn:'0',pivotValue:'1',pivotOperation:'sum'});
   assert.deepEqual(result,{rows:43,groups:[{label:'Barat',value:40500},{label:'Timur',value:null}]});
 });
+
+test('pivot source preserves filtered rows and raw numeric alignment beyond page one',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>{
+    const address=new URL(url);
+    const path=decodeURIComponent(address.pathname);
+    if(path.endsWith('A1:B10'))return Response.json({values:[['Wilayah','Nominal']]});
+    if(path.endsWith('A2:B60')){
+      const raw=address.searchParams.get('valueRenderOption')==='UNFORMATTED_VALUE';
+      const rows=Array.from({length:43},()=>['Barat',raw?1000:'Rp 1.000']);
+      return Response.json({values:[...rows,['Timur',raw?-500:'-Rp 500']]});
+    }
+    return Response.json({sheets:[{properties:{title:'Data',sheetId:1,gridProperties:{rowCount:60,columnCount:2}}}]});
+  });
+  const result=await previewLinked('https://docs.google.com/spreadsheets/d/source/edit',1,'1',
+    undefined,undefined,{pivotSource:'1',q:'timur'});
+  assert.deepEqual(result,{columns:['Wilayah','Nominal'],rows:[{cells:['Timur','-Rp 500'],raw:['Timur',-500]}]});
+});

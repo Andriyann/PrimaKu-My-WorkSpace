@@ -169,7 +169,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const lastColumn=col(clinicTableWidth-1);
   const [[header,...rows],rawDates,metricData]=await Promise.all([
    values(team,tabs.clinic,'A1:'+lastColumn,'FORMATTED_VALUE'),
-   metric||exactWeek?values(team,tabs.clinic,'A2:'+lastColumn):[],
+   metric||exactWeek||params.pivotSource==='1'?values(team,tabs.clinic,'A2:'+lastColumn):[],
    metric?(async()=>{
      const dashboard=readAcquisitionPeriods(await values(team,tabs.dashboard,'A1:60'),true);
      const selected=dashboard.metrics.find(item=>item.label===metric);
@@ -212,6 +212,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
     progressCounts.set(key,(progressCounts.get(key)||0)+1);
   }
   const found=status?matching.filter(({cells})=>progressKey(cells)===status):matching;
+  if(params.pivotSource==='1')return respond(res,200,{columns,rows:found.map(({row,cells})=>({cells,raw:rawDates[row-2]||[]}))});
   const missingPksDate=pksDateColumn<0?null:{
    column:pksDateColumn,letter:col(pksDateColumn),status,
    clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!String(cells[pksDateColumn]??'').trim()

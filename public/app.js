@@ -919,46 +919,253 @@ function linkedPresentationChart(data,key,reload){
    series.length?verticalBars(series):div('empty','Tidak ada baris untuk grafik.'));
  return card;
 }
-function openLinkedPivot(item,gid,columns,q,participation){
- const choices=columns.map((label,i)=>({value:String(i),label}));
- const group=select('group',choices,choices[0].value);
- const metric=select('metric',choices,choices[0].value);
- const operation=select('operation',[
-   {value:'count',label:'Jumlah baris'},{value:'sum',label:'Total nilai'},{value:'average',label:'Rata-rata'}
- ],'count');
- const metricField=field('Kolom nilai',metric);
- group.setAttribute('aria-label','Kelompokkan baris berdasarkan');
- operation.setAttribute('aria-label','Perhitungan');
- metric.setAttribute('aria-label','Kolom nilai');
- const toggleMetric=()=>{metricField.style.display=operation.value==='count'?'none':'';};
- toggleMetric();
- operation.addEventListener('change',toggleMetric);
- const result=div('');
- const apply=h('button',{type:'submit',class:'btn primary'},'Tampilkan pivot');
- const form=h('form',{},div('toolbar',field('Kelompokkan baris berdasarkan',group),
-   field('Perhitungan',operation),metricField,apply),result);
- const key=sourceFilterKey(item,gid);
- form.addEventListener('submit',async event=>{
-   event.preventDefault();
-   apply.disabled=true;
-   result.replaceChildren(loading());
-   const label=operation.selectedOptions[0].textContent;
-   const groupLabel=group.selectedOptions[0].textContent;
-   try{
-     const pivot=await readTable('linked-sheet',{id:item.id,gid,q,participation,
-       pivotColumn:group.value,pivotOperation:operation.value,pivotValue:metric.value,
-       ...filterParams(key),...getDates(key)});
-     const groups=pivot.groups.sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity)||a.label.localeCompare(b.label,'id'));
-     const numericGroups=groups.filter(entry=>entry.value!==null);
-     const chart=numericGroups.slice(0,12);
-     const chartLabel=chart.length<numericGroups.length?'Grafik · 12 nilai tertinggi':'Grafik pivot';
-     result.replaceChildren(p(number(pivot.rows)+' baris sumber sesuai filter aktif','muted'),
-       ...(chart.length?[h('h3',{},chartLabel),verticalBars(chart.map(({label,value})=>[label,value]))]:[]),
-       table([groupLabel,label],groups.map(({label,value})=>[label,value===null?'—':number(value)])));
-   }catch(error){result.replaceChildren(p(error.message,'notice'));}
-   finally{apply.disabled=false;}
+const pivotOperations=[
+ ['rows','Jumlah baris'],['count','COUNTA · Isi terisi'],['numbers','COUNT · Angka'],
+ ['sum','SUM · Total'],['average','AVERAGE · Rata-rata'],['min','MIN · Minimum'],['max','MAX · Maksimum']
+];
+const pivotLabel=value=>String(value??'').trim();
+function buildPivot(source,layout){
+ const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
+ const columnGroups=new Map();
+ const root={label:'Total keseluruhan',path:[],children:new Map(),buckets:new Map()};
+ const cell=(row,index)=>pivotLabel(row.cells[index]);
+ let matched=0;
+ function add(node,key,values){
+   let bucket=node.buckets.get(key);
+   if(!bucket){
+     bucket=layout.values.map(()=>({rows:0,count:0,numbers:0,sum:0,min:Infinity,max:-Infinity}));
+     node.buckets.set(key,bucket);
+   }
+   values.forEach(({filled,number},i)=>{
+     const stat=bucket[i];
+     stat.rows++;
+     if(filled)stat.count++;
+     if(typeof number!=='number'||!Number.isFinite(number))return;
+     stat.numbers++;
+     stat.sum+=number;
+     stat.min=Math.min(stat.min,number);
+     stat.max=Math.max(stat.max,number);
+   });
+ }
+ for(const row of source){
+   if(!layout.filters.every(({column,selected})=>selected===null||selected.has(cell(row,column))))continue;
+   matched++;
+   const columns=layout.columns.map(({column})=>cell(row,column));
+   const key=JSON.stringify(columns);
+   columnGroups.set(key,columns);
+   const subtotals=layout.columns.flatMap((item,i)=>{
+     if(!item.subtotal||i===columns.length-1)return [];
+     const prefix=columns.slice(0,i+1);
+     const subtotalKey='subtotal:'+JSON.stringify(prefix);
+     columnGroups.set(subtotalKey,prefix);
+     return [subtotalKey];
+   });
+   const values=layout.values.map(({column})=>({filled:cell(row,column)!=='',number:row.raw[column]}));
+   let node=root;
+   for(const dimension of [null,...layout.rows]){
+     if(dimension){
+       const label=cell(row,dimension.column);
+       if(!node.children.has(label))node.children.set(label,{label,path:[...node.path,label],children:new Map(),buckets:new Map()});
+       node=node.children.get(label);
+     }
+     add(node,key,values);
+     for(const subtotal of subtotals)add(node,subtotal,values);
+     if(layout.columns.length)add(node,'total',values);
+   }
+ }
+ function value(node,key,index){
+   const op=layout.values[index].op;
+   const stat=node.buckets.get(key)?.[index];
+   if(['rows','count','numbers'].includes(op))return stat?.[op]??0;
+   if(!stat?.numbers)return null;
+   return op==='average'?stat.sum/stat.numbers:stat[op];
+ }
+ const columns=[...columnGroups].sort(([,a],[,b])=>{
+   for(let i=0;i<a.length;i++){
+     if(i===a.length||i===b.length)return b.length-a.length;
+     const order=collator.compare(a[i],b[i]);
+     if(order)return layout.columns[i].descending?-order:order;
+   }
+   return 0;
+ }).map(([key,path])=>({key,label:path.map(part=>part||'(Kosong)').join(' / ')+(key.startsWith('subtotal:')?' · Subtotal':'')}));
+ const totalKey=layout.columns.length?'total':'[]';
+ function children(node){
+   const {descending,sortBy}=layout.rows[node.path.length]||{};
+   return [...node.children.values()].sort((a,b)=>{
+     const byValue=sortBy>=0?(value(a,totalKey,sortBy)??0)-(value(b,totalKey,sortBy)??0):0;
+     return (descending?-1:1)*(byValue||collator.compare(a.label,b.label));
+   });
+ }
+ return {root,columns,matched,value,children,totalKey};
+}
+function openPivot(title,load){
+ const result=div('pivot-results',loading());
+ const editor=div('pivot-editor');
+ const frame=div('pivot-layout',result,editor);
+ showModal('Pivot table',title,frame);
+ modal.classList.add('pivot-modal');
+ modal.addEventListener('close',()=>modal.classList.remove('pivot-modal'),{once:true});
+ void (async()=>{
+   const {columns,rows}=await load();
+   if(!frame.isConnected||!modal.open)return;
+   if(!columns.length||!rows.length){
+     result.replaceChildren(div('empty','Tidak ada data yang cocok dengan filter aktif.'));
+     return;
+   }
+   const suggested=Math.max(0,columns.findIndex(label=>/status|progress|area|join one price/i.test(label)));
+   const defaultValue=()=>({column:0,op:'rows'});
+   const layout={rows:[{column:suggested,sortBy:-1}],columns:[],values:[defaultValue()],filters:[]};
+   const collapsed=new Set();
+   let showTotal=true,chartMetric=0,chartKey=null,pivot,page=0;
+   const sections=[['rows','Baris'],['columns','Kolom'],['values','Nilai'],['filters','Filter']];
+   const labelForValue=({column,op})=>op==='rows'?'Jumlah baris':pivotOperations.find(([key])=>key===op)[0].toUpperCase()+' · '+columns[column];
+   const picker=input('fields','Telusuri kolom…','','search');
+   picker.setAttribute('aria-label','Telusuri kolom sumber');
+   const options=columns.map((label,i)=>({label,value:String(i)}));
+   function choice(label,options,value,onChange){
+     const control=select('',options.map(option=>({...option,value:String(option.value)})),String(value));
+     control.setAttribute('aria-label',label);
+     control.addEventListener('change',()=>onChange(control.value));
+     return field(label,control);
+   }
+   function check(label,value,change){
+     const control=h('input',{type:'checkbox',checked:value,onchange:event=>change(event.target.checked)});
+     return h('label',{class:'pivot-check'},control,label);
+   }
+   const settings=div('pivot-settings');
+   function recalculate(){page=0;pivot=buildPivot(rows,layout);paintResult();}
+   function changed(){collapsed.clear();paintEditor();recalculate();}
+   function move(items,index,step){
+     [items[index],items[index+step]]=[items[index+step],items[index]];
+     changed();
+   }
+   function paintEditor(){
+     settings.replaceChildren(...sections.map(([kind,label])=>{
+       const fields=layout[kind];
+       const available=options.filter(option=>option.label.toLowerCase().includes(picker.value.trim().toLowerCase())&&
+         (kind==='values'||!fields.some(item=>item.column===Number(option.value))));
+       const add=choice('Tambah '+label.toLowerCase(),[{label:'Pilih kolom…',value:''},...available],'',value=>{
+         if(value==='')return;
+         fields.push({column:Number(value),...(kind==='values'?{op:'count'}:kind==='filters'?{selected:null}:{sortBy:-1})});
+         changed();
+       });
+       return div('pivot-section',h('h3',{},label),add,fields.map((item,index)=>{
+         const name=columns[item.column];
+         const remove=btn('×',()=>{
+           fields.splice(index,1);
+           if(kind==='values'){
+             chartMetric=0;
+             for(const row of layout.rows)row.sortBy=-1;
+           }
+           changed();
+         },'small ghost',{'aria-label':'Hapus '+label.toLowerCase()+' '+name});
+         const actions=div('row',btn('↑',()=>move(fields,index,-1),'small',{'aria-label':'Naikkan '+name,disabled:index===0}),
+           btn('↓',()=>move(fields,index,1),'small',{'aria-label':'Turunkan '+name,disabled:index===fields.length-1}),remove);
+         let controls;
+         if(kind==='values'){
+           controls=choice('Ringkas menurut',pivotOperations.map(([value,label])=>({label,value})),item.op,value=>{item.op=value;changed();});
+         }else if(kind==='filters'){
+           const values=[...new Set(rows.map(row=>pivotLabel(row.cells[item.column])))].sort((a,b)=>a.localeCompare(b,'id'));
+           const search=input('filter-values','Cari nilai…','','search');
+           search.setAttribute('aria-label','Cari nilai '+name);
+           const list=div('pivot-filter-values');
+           const paintValues=()=>{
+             const query=search.value.toLowerCase();
+             const matches=values.filter(value=>(value||'(Kosong)').toLowerCase().includes(query));
+             list.replaceChildren(...matches.slice(0,150).map(value=>check(value||'(Kosong)',item.selected?.has(value)??false,checked=>{
+               item.selected??=new Set();
+               if(checked)item.selected.add(value);else item.selected.delete(value);
+               if(!item.selected.size)item.selected=null;
+               recalculate();
+             })),matches.length>150?p('Cari untuk menampilkan nilai lainnya.','muted'):null);
+           };
+           search.addEventListener('input',paintValues);
+           paintValues();
+           controls=[search,list,btn('Semua nilai',()=>{item.selected=null;paintValues();recalculate();},'small')];
+         }else{
+           controls=[
+             choice('Urutan',[{label:'Menaik',value:0},{label:'Menurun',value:1}],item.descending?1:0,value=>{item.descending=value==='1';recalculate();}),
+             kind==='rows'?choice('Urutkan menurut',[{label:name,value:-1},...layout.values.map((value,i)=>({label:labelForValue(value),value:i}))],
+               item.sortBy,value=>{item.sortBy=Number(value);recalculate();}):null,
+             check('Tampilkan subtotal',item.subtotal,value=>{item.subtotal=value;recalculate();}),
+             kind==='rows'?check('Ulangi label baris',item.repeat,value=>{item.repeat=value;paintResult();}):null
+           ];
+         }
+         return div('pivot-field',div('pivot-field-heading',h('strong',{},name),actions),controls);
+       }));
+     }));
+   }
+   function paintResult(){
+     if(!layout.values.length){result.replaceChildren(div('empty','Tambahkan minimal satu kolom Nilai.'));return;}
+     const {root,children,value,totalKey,matched}=pivot;
+     if(!matched){result.replaceChildren(div('empty','Tidak ada baris yang cocok dengan filter pivot.'));return;}
+     const visibleColumns=pivot.columns.slice(0,Math.max(1,Math.floor(120/layout.values.length)));
+     if(layout.columns.length&&showTotal)visibleColumns.push({key:totalKey,label:'Total'});
+     const headers=[...layout.rows.map(item=>columns[item.column]),
+       ...visibleColumns.flatMap(({label})=>layout.values.map(item=>[label,labelForValue(item)].filter(Boolean).join(' · ')))];
+     const format=value=>value===null?'—':number(value);
+     const cells=node=>visibleColumns.flatMap(({key})=>layout.values.map((_,i)=>format(value(node,key,i))));
+     const body=[];
+     function visit(node,labels){
+       const depth=node.path.length-1;
+       const key=JSON.stringify(node.path);
+       const foldable=node.children.size>0;
+       const folded=collapsed.has(key);
+       const name=node.label||'(Kosong)';
+       const rowLabel=foldable?btn((folded?'▸ ':'▾ ')+name,()=>{
+         if(folded)collapsed.delete(key);else collapsed.add(key);
+         paintResult();
+       },'small ghost',{'aria-expanded':!folded}):name;
+       const leading=[...labels,rowLabel];
+       body.push([...leading,...Array(layout.rows.length-leading.length).fill(''),
+         ...(foldable&&!folded&&!layout.rows[depth].subtotal?Array(headers.length-layout.rows.length).fill(''):cells(node))]);
+       if(!folded)for(const child of children(node))visit(child,[...labels,layout.rows[depth].repeat?name:'']);
+     }
+     for(const node of children(root))visit(node,[]);
+     if(showTotal||!layout.rows.length){
+       body.push([...(layout.rows.length?[h('strong',{},'Total keseluruhan'),...Array(layout.rows.length-1).fill('')]:[]),...cells(root)]);
+     }
+     page=Math.min(page,Math.max(0,Math.ceil(body.length/100)-1));
+     const chartColumn=visibleColumns.find(column=>column.key===chartKey)?.key??totalKey;
+     const graphNodes=layout.rows.length?children(root):[root];
+     const series=graphNodes.map(node=>[node.label||'(Kosong)',value(node,chartColumn,chartMetric)])
+       .filter(([,amount])=>amount!==null).sort((a,b)=>b[1]-a[1]);
+     result.replaceChildren(p(number(matched)+' baris sumber','muted'),
+       pivot.columns.length>visibleColumns.filter(entry=>entry.key!==totalKey||!layout.columns.length).length?
+         p('Terlalu banyak kategori kolom untuk ditampilkan sekaligus. Persempit Filter pivot untuk melihat kategori lainnya.','muted'):null,
+       table(headers,body.slice(page*100,page*100+100)),
+       body.length>100?div('pager',p('Halaman '+(page+1)+' dari '+Math.ceil(body.length/100),'muted'),
+         div('row',btn('Sebelumnya',()=>{page--;paintResult();},'small',{disabled:page===0}),
+           btn('Berikutnya',()=>{page++;paintResult();},'small',{disabled:(page+1)*100>=body.length}))):null,
+       h('h3',{},series.length>12?'Grafik · 12 nilai tertinggi':'Grafik pivot'),
+       div('toolbar',choice('Nilai grafik',layout.values.map((item,i)=>({label:labelForValue(item),value:i})),chartMetric,value=>{chartMetric=Number(value);paintResult();}),
+         layout.columns.length?choice('Kolom grafik',[{label:'Total',value:totalKey},...visibleColumns.filter(column=>column.key!==totalKey).map(column=>({label:column.label,value:column.key}))],
+           chartColumn,value=>{chartKey=value;paintResult();}):null),
+       series.length?verticalBars(series.slice(0,12)):div('empty','Tidak ada nilai numerik untuk grafik.'));
+   }
+   picker.addEventListener('input',paintEditor);
+   editor.replaceChildren(h('h3',{},'Kolom sumber'),picker,
+     div('row',btn('Saran · '+columns[suggested],()=>{
+       Object.assign(layout,{rows:[{column:suggested,sortBy:-1}],columns:[],values:[defaultValue()],filters:[]});
+       chartMetric=0;changed();
+     },'small'),btn('Reset',()=>{
+       Object.assign(layout,{rows:[],columns:[],values:[defaultValue()],filters:[]});
+       chartMetric=0;changed();
+     },'small')),
+     check('Tampilkan total keseluruhan',true,value=>{showTotal=value;paintResult();}),settings);
+   changed();
+ })().catch(error=>{
+   if(frame.isConnected)result.replaceChildren(div('notice',error.message));
  });
- showModal('Buat pivot table','Gunakan kolom dan filter dari tab spreadsheet yang sedang dibuka.',form);
+}
+function pivotButton(title,action,params){
+ return btn('Buat pivot table',()=>openPivot(title,()=>readTable(action,{...params,pivotSource:'1'})),'small');
+}
+function localPivotButton(title,columns,readRows){
+ return btn('Buat pivot table',()=>openPivot(title,()=>{
+   const rows=readRows();
+   return {columns,rows:rows.map(cells=>({cells,raw:cells}))};
+ }),'small');
 }
 function renderSource(data,{search:activeSearch,review:activeReview}={}){
  if(sourceView.gid==null){
@@ -1028,7 +1235,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
  }
  return [
    btn('← Kembali ke folder',()=>navigate('folders'),'small'),
-   heading(item.name,data.title,data.rows.length?btn('Buat pivot table',()=>openLinkedPivot(item,gid,data.columns,q,participation)):null,pdfButton(item.name,()=>exportTableRows('linked-sheet',
+   heading(item.name,data.title,data.rows.length?pivotButton(data.title,'linked-sheet',{id:item.id,gid,q,participation,...filterParams(key),...getDates(key)}):null,pdfButton(item.name,()=>exportTableRows('linked-sheet',
      {id:item.id,gid,q,participation,...filterParams(key),...getDates(key)})),addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
    menuPresentation&&!data.participation?linkedPresentationChart(data,key,reload):null,
    data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,search.value.trim(),next)):null,
@@ -1100,7 +1307,10 @@ function acquisitionPeriodDashboard(){
      paint(choices.value);
      if(menuPresentation&&choices.value!=='all'&&periodFor(date.value)!==Number(choices.value))date.value=periods[Number(choices.value)].start;
      holder.replaceChildren(div('toolbar',field('Tanggal acuan',date),field('Periode di sheet',choices),
-       btn('Muat ulang',load,'small'),source?link('Buka tab Dashboard Data Klinik ↗',source,'btn small'):null,pdfButton('Dashboard Akuisisi',()=>results)),results);
+       btn('Muat ulang',load,'small'),source?link('Buka tab Dashboard Data Klinik ↗',source,'btn small'):null,pdfButton('Dashboard Akuisisi',()=>results),
+       localPivotButton('Dashboard Akuisisi',['Metrik','Periode','Jumlah'],()=>metrics.flatMap(metric=>
+         (choices.value==='all'?periods.map((_,i)=>i):choices.selectedIndex<0?[]:[Number(choices.value)])
+           .map(i=>[metric.label,periodName(periods[i]),metric.values[i]])))),results);
    }catch(error){holder.replaceChildren(errorBox(error,load));}
  };
  if(!demo)void load();
@@ -1579,7 +1789,7 @@ function renderClinics(d){
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
      canEditSheets()?btn('Buat SPK One PP',()=>navigate('spk-one-pp')):null,
-     pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics'),d.dateColumns),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+     pivotButton('Data Akuisisi Klinik','clinics',{...clinicState,...filterParams('clinics')}),pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics'),d.dateColumns),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
    !d.metricDetail&&d.progressChart?.length?panel('Progress Akuisisi BV',null,
      statusDonut(d.progressChart,stat.value,applyStatus),
@@ -1618,9 +1828,14 @@ function pksSyncNotice(sync){
 function renderPks(d){const s=filterByDate(d.rows,getDates('pks'),row=>row.submitted),filter=input('q','Cari nama klinik atau file'),status=select('status',[{label:'Semua status',value:''},'PENDING','RETURNED','SIGNED VERIFIED','NEED REVIEW']),holder=div('');const paint=()=>{const q=filter.value.toLowerCase(),st=status.value,rows=s.filter(r=>(!q||(r.name+' '+r.filename).toLowerCase().includes(q))&&(!st||r.status===st));holder.replaceChildren(table(['Klinik','Pengajuan','Dikembalikan','Status','PDF / Email','Verifikasi'],rows.map(r=>[r.name,dateText(r.submitted),dateText(r.returned),div('',badge(r.status),r.status==='PENDING'?h('small',{class:'muted'},' '+(Number.isFinite(Number(r.age))&&r.age!==''?r.age+' hari':'')):null),div('row',link('PDF',r.pdf),link('Ajukan',r.submission),link('Balasan',r.reply)),div('row',h('small',{},r.verification||'—'),btn('Review',()=>editPks(r),'small'))])));};filter.addEventListener('input',paint);status.addEventListener('change',paint);paint();return [heading('Monitoring PKS','Pengembalian PKS internal dari Bu Mariani',
  d.source?link('Buka tab PKS Monitoring ↗',d.source,'btn'):null,
  d.logSource?link('Buka Sync Log ↗',d.logSource,'btn small'):null,
- btn('Muat ulang data',()=>navigate('pks'),'small')),pksSyncNotice(d.sync),localDateControls('pks'),div('kpis',kpi('Total',number(s.length),'Data monitoring'),kpi('Returned / Verified',number(s.filter(r=>['RETURNED','SIGNED VERIFIED'].includes(r.status)).length),'Dokumen dikembalikan'),kpi('Pending',number(s.filter(r=>r.status==='PENDING').length),'Belum ada balasan cocok'),kpi('Signed Verified',number(s.filter(r=>r.status==='SIGNED VERIFIED').length),'Verifikasi manual')),div('notice','Returned bukan bukti bahwa tanda tangan sudah diperiksa. Review hanya setelah membuka dokumen asli.'),panel('Register PKS','PDF tersimpan di Drive; data email diperbarui Apps Script.',div('toolbar',div('search',filter),status),holder)];}
+ btn('Muat ulang data',()=>navigate('pks'),'small'),
+ localPivotButton('Monitoring PKS',['Klinik','Pengajuan','Dikembalikan','Status','Hari pending','Verifikasi'],()=>s
+   .filter(r=>(r.name+' '+r.filename).toLowerCase().includes(filter.value.toLowerCase())&&(!status.value||r.status===status.value))
+   .map(r=>[r.name,r.submitted,r.returned,r.status,r.age===''?null:Number(r.age),r.verification]))),pksSyncNotice(d.sync),localDateControls('pks'),div('kpis',kpi('Total',number(s.length),'Data monitoring'),kpi('Returned / Verified',number(s.filter(r=>['RETURNED','SIGNED VERIFIED'].includes(r.status)).length),'Dokumen dikembalikan'),kpi('Pending',number(s.filter(r=>r.status==='PENDING').length),'Belum ada balasan cocok'),kpi('Signed Verified',number(s.filter(r=>r.status==='SIGNED VERIFIED').length),'Verifikasi manual')),div('notice','Returned bukan bukti bahwa tanda tangan sudah diperiksa. Review hanya setelah membuka dokumen asli.'),panel('Register PKS','PDF tersimpan di Drive; data email diperbarui Apps Script.',div('toolbar',div('search',filter),status),holder)];}
 function editPks(r){const f=h('form',{},div('form-grid',field('Verifikasi',select('verification',['Belum diverifikasi','Terverifikasi','Perlu review'],['Belum diverifikasi','Terverifikasi','Perlu review'].includes(r.verification)?r.verification:'Belum diverifikasi'),true),field('Catatan',textArea('note',r.note),true)),p('Pilih Terverifikasi hanya setelah mengecek dokumen secara manual.','muted'),r.pdf?link('Buka PDF asli ↗',r.pdf):p('PDF belum ada.','muted'));showModal(r.name,'Verifikasi internal',submitForm(f,async v=>{await api('pks-update',{...v,row:r.row,name:r.name,expectedVerification:r.verification,expectedNote:r.note},true);notify('Verifikasi disimpan.');await navigate('pks');}));}
-function renderRekap(d){let q=input('q','Cari nama dokumen'),holder=div('');const paint=()=>{let rs=filterByDate(d.rows,getDates('rekap'),row=>row.date).filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase()));holder.replaceChildren(p(`${number(rs.length)} dokumen`,'muted'),table(['Nama file','Tanggal diubah','Ukuran (KB)','Dokumen'],rs.map(r=>[r.name,r.date||'—',r.size??'—',link('Buka PDF ↗',r.url)])));};q.addEventListener('input',paint);paint();return [heading('Arsip PKS','Metadata dokumen dari Rekap PKS',d.source?link('Buka tab Rekap PKS ↗',d.source,'btn'):null),panel('Dokumen kerja sama','Tanggal diubah · akses file mengikuti izin Google Drive.',localDateControls('rekap'),q,holder)];}
+function renderRekap(d){let q=input('q','Cari nama dokumen'),holder=div('');const paint=()=>{let rs=filterByDate(d.rows,getDates('rekap'),row=>row.date).filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase()));holder.replaceChildren(p(`${number(rs.length)} dokumen`,'muted'),table(['Nama file','Tanggal diubah','Ukuran (KB)','Dokumen'],rs.map(r=>[r.name,r.date||'—',r.size??'—',link('Buka PDF ↗',r.url)])));};q.addEventListener('input',paint);paint();return [heading('Arsip PKS','Metadata dokumen dari Rekap PKS',d.source?link('Buka tab Rekap PKS ↗',d.source,'btn'):null),panel('Dokumen kerja sama','Tanggal diubah · akses file mengikuti izin Google Drive.',localDateControls('rekap'),q,
+ localPivotButton('Arsip PKS',['Nama file','Tanggal diubah','Ukuran (KB)'],()=>filterByDate(d.rows,getDates('rekap'),r=>r.date)
+   .filter(r=>String(r.name).toLowerCase().includes(q.value.toLowerCase())).map(r=>[r.name,r.date,r.size])),holder)];}
 function renderCalendar(d){
  const list=div('');
  const search=input('calendar-search','Cari agenda, nama atau email tamu, lokasi, atau link Meet');
@@ -1654,7 +1869,9 @@ function renderCalendar(d){
      viewDates.set('calendar',range);navigate('calendar');
    }),search,list),
    panel('Task pada rentang yang sama','Google Tasks',d.tasks.error?errorBox(d.tasks.error,()=>navigate('calendar')):[
-     btn('+ Task baru',()=>newGoogleTask(d.tasks.lists||[],day),'small'),taskMeetingTable(d.tasks.rows)])];
+     btn('+ Task baru',()=>newGoogleTask(d.tasks.lists||[],day),'small'),
+     localPivotButton('Google Tasks',['Task','Daftar','Jatuh tempo','Status'],()=>d.tasks.rows.map(r=>[r.title,r.list,r.due,r.status])),
+     taskMeetingTable(d.tasks.rows)])];
 }
 function taskMeetingTable(rows){
  return table(['Task','Daftar','Tanggal','Aksi'],rows.map(task=>[
@@ -1691,7 +1908,8 @@ function renderTaskRange(d){
    heading('Google Tasks','Task aktif berdasarkan tanggal',btn('+ Task baru',()=>newGoogleTask(d.lists||[],taskDates().from),'primary')),
    panel('Daftar task','Google Tasks',dateControls(taskDates(),range=>{
      viewDates.set('calendar-tasks',range);navigate('calendar-tasks');
-   }),taskMeetingTable(d.rows))
+   }),localPivotButton('Google Tasks',['Task','Daftar','Jatuh tempo','Status'],()=>d.rows.map(r=>[r.title,r.list,r.due,r.status])),
+   taskMeetingTable(d.rows))
  ];
 }
 function meetingGuests({label="Tambahkan tamu",single=false,refund=false,onSelectionChange=()=>{}}={}){
@@ -2359,7 +2577,7 @@ function newNote(existing){
    await navigate('notes');
  }));
 }
-function renderSync(d){const range=getDates('sync');return [heading('Sync Center','Riwayat dan konflik sinkronisasi Google Apps Script',d.logSource?link('Buka Sync Log ↗',d.logSource,'btn'):null,d.conflictSource?link('Buka Sync Conflict ↗',d.conflictSource,'btn'):null),localDateControls('sync'),div('notice','Status di sini berasal dari log aktual. Jika belum ada log Apps Script sukses, jangan anggap sinkronisasi dua arah sudah aktif. Periksa Panduan di spreadsheet dan petunjuk pemasangan di ZIP.'),panel('Sync Log','Eksekusi terbaru (maks. 100)',table(['Tanggal','Aktivitas','Status','Catatan'],filterByDate(d.logs,range,row=>row[0]).map(r=>[String(r[0]??''),r[1]||'',badge(r[2]),r[3]||'']))),panel('Sync Conflict','Data ambigu atau perubahan bertabrakan tidak ditimpa otomatis.',table(['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],filterByDate(d.conflicts,range,row=>row[0]).map(r=>r.slice(0,7).map(v=>String(v??''))))),panel('Sumber data','Buka spreadsheet untuk melakukan review.',div('links',link('Workspace personal ↗','https://docs.google.com/spreadsheets/d/1l_EiRmhEIGGXGk8qbMtMzfTyW9opSUi0zxKIB4Mm5Mg/edit','btn'),link('Spreadsheet tim ↗','https://docs.google.com/spreadsheets/d/1I3qwpHDPSmXOFkb4FnHmBvNiAr6pxcJzD-hZIjV5kis/edit','btn')))];}
+function renderSync(d){const range=getDates('sync');return [heading('Sync Center','Riwayat dan konflik sinkronisasi Google Apps Script',d.logSource?link('Buka Sync Log ↗',d.logSource,'btn'):null,d.conflictSource?link('Buka Sync Conflict ↗',d.conflictSource,'btn'):null),localDateControls('sync'),div('notice','Status di sini berasal dari log aktual. Jika belum ada log Apps Script sukses, jangan anggap sinkronisasi dua arah sudah aktif. Periksa Panduan di spreadsheet dan petunjuk pemasangan di ZIP.'),panel('Sync Log','Eksekusi terbaru (maks. 100)',localPivotButton('Sync Log',['Tanggal','Aktivitas','Status','Catatan'],()=>filterByDate(d.logs,range,row=>row[0])),table(['Tanggal','Aktivitas','Status','Catatan'],filterByDate(d.logs,range,row=>row[0]).map(r=>[String(r[0]??''),r[1]||'',badge(r[2]),r[3]||'']))),panel('Sync Conflict','Data ambigu atau perubahan bertabrakan tidak ditimpa otomatis.',localPivotButton('Sync Conflict',['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],()=>filterByDate(d.conflicts,range,row=>row[0])),table(['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],filterByDate(d.conflicts,range,row=>row[0]).map(r=>r.slice(0,7).map(v=>String(v??''))))),panel('Sumber data','Buka spreadsheet untuk melakukan review.',div('links',link('Workspace personal ↗','https://docs.google.com/spreadsheets/d/1l_EiRmhEIGGXGk8qbMtMzfTyW9opSUi0zxKIB4Mm5Mg/edit','btn'),link('Spreadsheet tim ↗','https://docs.google.com/spreadsheets/d/1I3qwpHDPSmXOFkb4FnHmBvNiAr6pxcJzD-hZIjV5kis/edit','btn')))];}
 (async()=>{try{let fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('guest')){const token=fragment.get('guest');await api('guest-redeem',{token},true);history.replaceState({},'',location.pathname+location.search);}const s=await api('session');role=s.role;const refund=new URLSearchParams(location.search).get('refund');if(refund&&role==='admin'){
  const url=new URL(location.href);url.searchParams.delete('refund');history.replaceState(history.state,'',url);
  notify(refund==='connected'?'Gmail terhubung untuk membuat draft refund.':'Izin Gmail belum diberikan. Kamu tetap bisa mengunduh form dan draft.',refund!=='connected');

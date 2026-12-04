@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 15:02 WIB — Menambahkan editor pivot dengan baris, kolom, nilai, filter, subtotal, dan grafik untuk spreadsheet serta laporan Workspace.
 - 2026-12-04 14:56 WIB — Mengembalikan urutan sidebar ke pengaturan sebelumnya tanpa memaksa posisi folder baru dan Dashboard.
 - 2026-12-04 14:49 WIB — Menambahkan pivot table dan grafik otomatis berdasarkan filter tab Google Sheets yang ditautkan.
 - 2026-12-04 14:46 WIB — Menampilkan folder tambahan di atas, Dashboard di bawah saat ada folder tambahan, dan subfolder sebelum file.
