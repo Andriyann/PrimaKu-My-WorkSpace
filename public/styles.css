@@ -253,3 +253,7 @@ button.vertical-bar:hover { background: var(--bg); }
   .pivot-editor { grid-row: 1; max-height: 36dvh; padding-inline: 0; border-inline-start: 0; }
 }
 .pivot-filter-values { max-height: 140px; overflow: auto; display: grid; gap: 4px; }
+
+.pivot-source-total { margin: 10px 0 16px; text-align: end; }
+.pivot-results td { vertical-align: middle; }
+.pivot-results td .btn.ghost { padding-block: 3px; text-align: start; }

@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 15:36 WIB — Merapatkan baris detail pivot, menebalkan jumlah baris di kanan bawah tabel, dan menghapus teks null dari elemen opsional.
 - 2026-12-04 15:26 WIB — Menghapus nomor baris otomatis dari tabel spreadsheet dan ekspor PDF serta menempatkan tombol edit di kolom Aksi.
 - 2026-12-04 15:22 WIB — Menangani penanda kosong dari sumber data di tabel, filter, pivot, dan pengecekan tanggal PKS.
 - 2026-12-04 15:02 WIB — Menambahkan editor pivot dengan baris, kolom, nilai, filter, subtotal, dan grafik untuk spreadsheet serta laporan Workspace.

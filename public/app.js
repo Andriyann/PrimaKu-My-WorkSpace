@@ -1074,12 +1074,12 @@ function openPivot(title,load){
            const paintValues=()=>{
              const query=search.value.toLowerCase();
              const matches=values.filter(value=>(value||'(Kosong)').toLowerCase().includes(query));
-             list.replaceChildren(...matches.slice(0,150).map(value=>check(value||'(Kosong)',item.selected?.has(value)??false,checked=>{
+             list.replaceChildren(...[...matches.slice(0,150).map(value=>check(value||'(Kosong)',item.selected?.has(value)??false,checked=>{
                item.selected??=new Set();
                if(checked)item.selected.add(value);else item.selected.delete(value);
                if(!item.selected.size)item.selected=null;
                recalculate();
-             })),matches.length>150?p('Cari untuk menampilkan nilai lainnya.','muted'):null);
+             })),matches.length>150?p('Cari untuk menampilkan nilai lainnya.','muted'):null].filter(Boolean));
            };
            search.addEventListener('input',paintValues);
            paintValues();
@@ -1118,32 +1118,43 @@ function openPivot(title,load){
          if(folded)collapsed.delete(key);else collapsed.add(key);
          paintResult();
        },'small ghost',{'aria-expanded':!folded}):name;
+       if(foldable&&!folded){
+         children(node).forEach((child,index)=>{
+           const ancestors=labels.map((label,i)=>index===0||typeof label==='string'?label:
+             layout.rows[i].repeat?node.path[i]||'(Kosong)':'');
+           visit(child,[...ancestors,index===0?rowLabel:layout.rows[depth].repeat?name:'']);
+         });
+         if(layout.rows[depth].subtotal){
+           body.push([...Array(depth).fill(''),h('strong',{},'Subtotal · '+name),
+             ...Array(layout.rows.length-depth-1).fill(''),...cells(node).map(amount=>h('strong',{},amount))]);
+         }
+         return;
+       }
        const leading=[...labels,rowLabel];
-       body.push([...leading,...Array(layout.rows.length-leading.length).fill(''),
-         ...(foldable&&!folded&&!layout.rows[depth].subtotal?Array(headers.length-layout.rows.length).fill(''):cells(node))]);
-       if(!folded)for(const child of children(node))visit(child,[...labels,layout.rows[depth].repeat?name:'']);
+       body.push([...leading,...Array(layout.rows.length-leading.length).fill(''),...cells(node)]);
      }
      for(const node of children(root))visit(node,[]);
      if(showTotal||!layout.rows.length){
-       body.push([...(layout.rows.length?[h('strong',{},'Total keseluruhan'),...Array(layout.rows.length-1).fill('')]:[]),...cells(root)]);
+       body.push([...(layout.rows.length?[h('strong',{},'Total keseluruhan'),...Array(layout.rows.length-1).fill('')]:[]),...cells(root).map(amount=>h('strong',{},amount))]);
      }
      page=Math.min(page,Math.max(0,Math.ceil(body.length/100)-1));
      const chartColumn=visibleColumns.find(column=>column.key===chartKey)?.key??totalKey;
      const graphNodes=layout.rows.length?children(root):[root];
      const series=graphNodes.map(node=>[node.label||'(Kosong)',value(node,chartColumn,chartMetric)])
        .filter(([,amount])=>amount!==null).sort((a,b)=>b[1]-a[1]);
-     result.replaceChildren(p(number(matched)+' baris sumber','muted'),
+     result.replaceChildren(...[
        pivot.columns.length>visibleColumns.filter(entry=>entry.key!==totalKey||!layout.columns.length).length?
          p('Terlalu banyak kategori kolom untuk ditampilkan sekaligus. Persempit Filter pivot untuk melihat kategori lainnya.','muted'):null,
        table(headers,body.slice(page*100,page*100+100),''),
        body.length>100?div('pager',p('Halaman '+(page+1)+' dari '+Math.ceil(body.length/100),'muted'),
          div('row',btn('Sebelumnya',()=>{page--;paintResult();},'small',{disabled:page===0}),
            btn('Berikutnya',()=>{page++;paintResult();},'small',{disabled:(page+1)*100>=body.length}))):null,
+       h('p',{class:'pivot-source-total'},h('strong',{},number(matched)+' baris sumber')),
        h('h3',{},series.length>12?'Grafik · 12 nilai tertinggi':'Grafik pivot'),
        div('toolbar',choice('Nilai grafik',layout.values.map((item,i)=>({label:labelForValue(item),value:i})),chartMetric,value=>{chartMetric=Number(value);paintResult();}),
          layout.columns.length?choice('Kolom grafik',[{label:'Total',value:totalKey},...visibleColumns.filter(column=>column.key!==totalKey).map(column=>({label:column.label,value:column.key}))],
            chartColumn,value=>{chartKey=value;paintResult();}):null),
-       series.length?verticalBars(series.slice(0,12)):div('empty','Tidak ada nilai numerik untuk grafik.'));
+       series.length?verticalBars(series.slice(0,12)):div('empty','Tidak ada nilai numerik untuk grafik.')].filter(Boolean));
    }
    picker.addEventListener('input',paintEditor);
    editor.replaceChildren(h('h3',{},'Kolom sumber'),picker,
