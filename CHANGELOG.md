@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 14:56 WIB — Mengembalikan urutan sidebar ke pengaturan sebelumnya tanpa memaksa posisi folder baru dan Dashboard.
 - 2026-12-04 14:49 WIB — Menambahkan pivot table dan grafik otomatis berdasarkan filter tab Google Sheets yang ditautkan.
 - 2026-12-04 14:46 WIB — Menampilkan folder tambahan di atas, Dashboard di bawah saat ada folder tambahan, dan subfolder sebelum file.
 - 2026-12-04 10:52 WIB — Membekukan header tabel saat digulir dan menambahkan pencarian langsung pada semua tab Google Sheets yang ditautkan.

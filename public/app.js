@@ -172,23 +172,14 @@ function activeMenu(){
  }
  return id;
 }
-function menuGroup(id){
- if(!folderItems.some(item=>item.parent==='root'&&item.kind==='folder'&&!['acquisition','support'].includes(item.id)))return 0;
- if(id==='dashboard')return 2;
- return menu.some(([fixedId])=>fixedId===id)?1:0;
-}
 function taskMenu(){
  const custom=folderItems.filter(i=>i.parent==='root'&&i.kind==='folder'&&!['acquisition','support'].includes(i.id));
  const fixedMenu=menu.filter(([id])=>!foldersLoaded||!['acquisition','support'].includes(id)||folderItems.some(item=>item.id===id));
- const entries=[...fixedMenu,...custom.reverse().map(i=>[i.id,i.name,'▱'])];
+ const entries=[...fixedMenu,...custom.map(i=>[i.id,i.name,'▱'])];
  let order=[];
  try{const saved=JSON.parse(localStorage.getItem('workspace-menu-order'));if(Array.isArray(saved))order=saved;}catch{}
  const rank=id=>order.includes(id)?order.indexOf(id):Infinity;
- const orderRank=id=>{
-   const position=rank(id);
-   return menuGroup(id)===0&&custom.some(item=>item.id===id)&&position===Infinity?-1:position;
- };
- return entries.sort(([a],[b])=>menuGroup(a)-menuGroup(b)||orderRank(a)-orderRank(b));
+ return entries.sort((a,b)=>rank(a[0])-rank(b[0]));
 }
 function reorderMenu(){
  const order=taskMenu();
@@ -198,7 +189,7 @@ function reorderMenu(){
     ...[-1,1].map(step=>btn(step<0?'↑':'↓',()=>{
       [order[i],order[i+step]]=[order[i+step],order[i]];
       paint();
-    },'small',{disabled:!order[i+step]||menuGroup(order[i+step][0])!==menuGroup(id),'aria-label':(step<0?'Naikkan ':'Turunkan ')+label})))));
+    },'small',{disabled:!order[i+step],'aria-label':(step<0?'Naikkan ':'Turunkan ')+label})))));
  }
  paint();
  showModal('Urutkan menu','Urutan disimpan di browser ini.',submitForm(h('form',{},list),async()=>{
