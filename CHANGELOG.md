@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 10:30 WIB — Mengirim email ringkasan dari pemicu harian sinkronisasi Gmail ke Monitoring PKS.
 - 2026-12-04 10:08 WIB — Menampilkan status sinkronisasi Gmail di Monitoring PKS dan pintasan langsung ke tab sumber laporan.
 - 2026-12-04 10:00 WIB — Menambahkan pintasan jadwal dan task di Dashboard dengan pembaruan kartu setelah simpan.
 - 2026-12-04 09:47 WIB — Memperbaiki detail Responded dari tanggal di sheet tim dan menambahkan pilihan metrik serta status pada detail grafik akuisisi.

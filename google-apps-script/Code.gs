@@ -74,19 +74,49 @@ function setupPksMail() {
   return syncPksMail();
 }
 
-function syncPksMail() {
+function syncPksMail(event) {
   owner_();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return { skipped: true };
   const conflicts = [];
   try {
     const result = syncMail_(conflicts, Date.now() + 240000);
-    log_('Gmail → PKS Monitoring', result.complete ? 'Selesai' : 'Parsial', JSON.stringify(result));
+    const status = result.complete ? 'Selesai' : 'Parsial';
+    log_('Gmail → PKS Monitoring', status, JSON.stringify(result));
+    if (event?.triggerUid) sendPksSyncSummary_(status, result);
     return result;
   } catch (error) {
     log_('Gmail → PKS Monitoring', 'Gagal', error.message);
+    if (event?.triggerUid) sendPksSyncSummary_('Gagal');
     throw error;
   } finally {
     try { flushConflicts_(conflicts); } finally { lock.releaseLock(); }
+  }
+}
+
+function sendPksSyncSummary_(status, result) {
+  const monitoring = 'https://primaku-my-workspace.vercel.app/';
+  const log = 'https://docs.google.com/spreadsheets/d/' + C.personal + '/edit#gid=103';
+  const detail = result ? [
+    'Thread diperiksa: ' + result.processed,
+    'Total PKS yang tercatat dari Gmail: ' + result.records,
+    'PKS dengan dokumen pengembalian: ' + result.returned,
+    'Thread dengan lebih dari satu PDF: ' + result.review
+  ] : ['Buka Sync Log untuk melihat penyebab kegagalan.'];
+  const subject = '[PrimaKu Workspace] Sinkronisasi dokumen - ' + dateOnly_(new Date());
+  try {
+    GmailApp.sendEmail(C.admin, subject, [
+      'Sinkronisasi PKS PrimaKu',
+      stamp_() + ' WIB',
+      'Status: ' + status,
+      '',
+      ...detail,
+      '',
+      'Workspace: ' + monitoring,
+      'Sync Log: ' + log
+    ].join('\n'));
+    log_('Email ringkasan PKS', 'Terkirim', status);
+  } catch (error) {
+    log_('Email ringkasan PKS', 'Gagal', error.message);
   }
 }
