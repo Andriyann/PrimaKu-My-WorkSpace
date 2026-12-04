@@ -231,3 +231,9 @@ button.vertical-bar:hover { background: var(--bg); }
 .dashboard-schedule>.panel{display:flex;flex-direction:column}
 .dashboard-schedule-actions{margin-top:auto;padding-top:12px;justify-content:flex-end}
 .dashboard-schedule-actions>button:first-child:not(:only-child){margin-right:auto}
+
+@media screen {
+  .table-wrap{max-block-size:min(68dvh,42rem)}
+  .table-wrap .table thead th{position:sticky;top:0;z-index:2;background:var(--bg);box-shadow:0 1px var(--line)}
+  .table-wrap.clinic-grid .table thead th:first-child{z-index:3}
+}

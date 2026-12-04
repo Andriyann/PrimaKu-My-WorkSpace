@@ -15,7 +15,7 @@ function dateText(s){if(!s)return '—';if(/^\d{4}-\d{2}-\d{2}$/.test(s))return 
 function iso(v){if(typeof v==='number'&&v>20000&&v<100000)return new Date((Math.floor(v)-25569)*86400000).toISOString().slice(0,10);if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);const m=String(v||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:'';}
 function notify(msg,err=false){toastEl.textContent=msg;toastEl.className='visible'+(err?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.className='',5500);}
 async function api(action,params={},post=false){const url='/api/workspace?'+new URLSearchParams({action,...(!post?params:{})});const r=await fetch(url,{method:post?'POST':'GET',credentials:'same-origin',...(post?{headers:{'Content-Type':'application/json'},body:JSON.stringify(params)}:{})});const out=await r.json().catch(()=>({error:'Respons server tidak valid'}));if(!r.ok)throw new Error(out.error||`Server ${r.status}`);return out;}
-function table(headers,rows){if(!rows.length)return div('empty','Belum ada data yang cocok.');return div('table-wrap',h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},x)))))));}
+function table(headers,rows){if(!rows.length)return div('empty','Belum ada data yang cocok.');return h('div',{class:'table-wrap',tabindex:0,'aria-label':'Tabel data, dapat digulir'},h('table',{class:'table'},h('thead',{},h('tr',{},headers.map(x=>h('th',{},x)))),h('tbody',{},rows.map(r=>h('tr',{},r.map(x=>h('td',{},x)))))));}
 function panel(title,sub,...content){return div('panel',div('panel-header',div('',h('h2',{},title),sub?p(sub):null)),content);}
 const kpi=(label,val,note,mark='')=>div('kpi',h('span',{class:'label'},label),h('div',{class:'number'},val),mark?h('span',{class:'mark'},mark):null,note?h('small',{},note):null);
 function bars(entries,max,onSelect){
@@ -568,7 +568,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data).filter(item=>item!=null));if(menuPresentation){
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':data=await readLinkedSheet(sourceView);break;case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data).filter(item=>item!=null));if(menuPresentation){
  const summary=menuPresentationSummary(next,data);
  if(summary)el.querySelector('.heading')?.after(summary);
  presentationRefresh=Date.now();
@@ -688,6 +688,14 @@ function resetFilters(key,reload){
  },'small'):null;
 }
 let sourceView;
+function readLinkedSheet({item,page,gid,q,participation}){
+ const key=sourceFilterKey(item,gid);
+ const chartColumn=presentationColumns.get(key);
+ return readTable('linked-sheet',{id:item.id,page,
+   ...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),
+   ...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),
+   ...filterParams(key),...getDates(key)});
+}
 function showSource(item,page=1,gid,q='',participation=''){
  sourceView={item,page,gid,q,participation};
  return navigate('linked-sheet');
@@ -901,7 +909,7 @@ function linkedPresentationChart(data,key,reload){
    series.length?verticalBars(series):div('empty','Tidak ada baris untuk grafik.'));
  return card;
 }
-function renderSource(data){
+function renderSource(data,{search:activeSearch,review:activeReview}={}){
  if(sourceView.gid==null){
    sourceView.gid=String(data.gid);
    const route=history.state?.workspace;
@@ -913,20 +921,51 @@ function renderSource(data){
  const {item,page,gid,q='',participation=''}=sourceView;
  const key=sourceFilterKey(item,gid);
  const reload=(nextPage=page)=>showSource(item,nextPage,gid,q,participation);
- const refilter=()=>reload(1);
- const search=input('q','Cari nama klinik, ClinicCode, AE, atau isi kolom lain',q,'search');
- search.setAttribute('aria-label','Cari di List Klinik One PP');
+ const refilter=()=>showSource(item,1,gid,search.value.trim(),participation);
+ const search=activeSearch||input('q','Cari isi sheet…',q,'search');
+ search.setAttribute('aria-label','Cari di '+data.title);
  search.maxLength=150;
+ const searchStatus=h('p',{class:'muted',role:'status'});
+ const review=activeReview||(item.id==='one-pp'?onePPReviewNotice(()=>navigate('linked-sheet',false)):null);
+ const route=sourceView;
+ let searchTimer,searchRevision=0;
+ function scheduleSearch(delay=300){
+   clearTimeout(searchTimer);
+   const revision=++searchRevision;
+   const nextQuery=search.value.trim();
+   if(nextQuery===q){searchStatus.textContent='';return;}
+   searchTimer=setTimeout(async()=>{
+     if(route!==sourceView||!search.isConnected)return;
+     searchStatus.textContent='Mencari di sheet…';
+     const next={...route,page:1,q:nextQuery};
+     try{
+       const fresh=await readLinkedSheet(next);
+       if(revision!==searchRevision||route!==sourceView||!search.isConnected)return;
+       const content=search.closest('#content');
+       const focused=document.activeElement===search;
+       const selection=[search.selectionStart,search.selectionEnd];
+       sourceView=next;
+       recordWorkspaceView('linked-sheet');
+       content.replaceChildren(...renderSource(fresh,{search,review}).filter(node=>node!=null));
+       if(menuPresentation){
+         const summary=menuPresentationSummary('linked-sheet',fresh);
+         if(summary)content.querySelector('.heading')?.after(summary);
+       }
+       if(focused){search.focus({preventScroll:true});search.setSelectionRange(...selection);}
+     }catch(error){
+       if(revision===searchRevision&&route===sourceView&&search.isConnected)searchStatus.textContent=error.message;
+     }
+   },delay);
+ }
+ search.oninput=event=>{if(!event.isComposing)scheduleSearch();};
+ search.oncompositionstart=()=>{clearTimeout(searchTimer);searchRevision++;};
+ search.oncompositionend=()=>scheduleSearch();
  const searchForm=h('form',{class:'toolbar'},div('search',search),
-   h('button',{type:'submit',class:'btn primary'},'Cari'),
-   q?btn('Hapus pencarian',()=>showSource(item,1,gid,'',participation),'small'):null);
- searchForm.addEventListener('submit',event=>{
-   event.preventDefault();
-   void showSource(item,1,gid,search.value.trim(),participation);
- });
+   q?btn('Hapus pencarian',()=>{search.value='';search.focus();scheduleSearch(0);},'small'):null,searchStatus);
+ searchForm.addEventListener('submit',event=>{event.preventDefault();scheduleSearch(0);});
  const tabs=select('gid',data.tabs.map(tab=>({value:String(tab.sheetId),label:tab.title})),String(data.gid));
  tabs.setAttribute('aria-label','Tab spreadsheet');
- tabs.addEventListener('change',()=>showSource(item,1,tabs.value,q));
+ tabs.addEventListener('change',()=>showSource(item,1,tabs.value,search.value.trim()));
  const grid=table(['Baris',...filterColumns(data.columns,key,refilter,(column,query)=>api('linked-sheet',{id:item.id,gid:sourceView.gid,choiceColumn:column,...query}))],data.rows.map(({row,cells})=>[
    div('',row,div('',sheetRowActions({source:item.id,gid:String(data.gid)},row,cells,data.columns,()=>reload()))),
    ...data.columns.map((_,i)=>cells[i]??'')
@@ -941,10 +980,9 @@ function renderSource(data){
    heading(item.name,data.title,pdfButton(item.name,()=>exportTableRows('linked-sheet',
      {id:item.id,gid,q,participation,...filterParams(key),...getDates(key)})),addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
    menuPresentation&&!data.participation?linkedPresentationChart(data,key,reload):null,
-   data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,q,next)):null,
+   data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,search.value.trim(),next)):null,
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
-     item.id==='one-pp'?onePPReviewNotice(()=>reload()):null,
-     item.id==='one-pp'?searchForm:null,
+     review,searchForm,
      div('toolbar',tabs,btn('Muat ulang',()=>reload(),'small'),resetFilters(key,refilter)),
      data.columns.length?dateControls(getDates(key),range=>{viewDates.set(key,range);refilter();},
        data.columns.map((label,i)=>({value:String(i),label}))):null,
