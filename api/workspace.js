@@ -1,6 +1,6 @@
 import {createSpkOnePP} from '../lib/spk-one-pp.js';
 import {createPks} from '../lib/pks-document.js';
-import {refundHistory} from '../lib/refund-history.js';
+import {guestRefundHistory,refundHistory} from '../lib/refund-history.js';
 import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
 import {acquisitionClinicMatcher,clinicColumn,clinicDateColumns,clinicTableWidth,pksDateHeading} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
@@ -20,6 +20,11 @@ import {cfg,ADMIN_EMAIL,isAdminEmail,tabs,today,TZ} from '../lib/config.js';
 import {sign,verify,random,challenge,cookies,cookie,session,requireOrigin,requireAdmin,body,clean,fail} from '../lib/security.js';
 import {exchange,identity,values,batchValues,write,writeCells,append,cellInfo,calendarUrl,google} from '../lib/google.js';
 import {norm,teamOverview,keyOf,col,fields,normalizeField,allowedValidation,equal,uniqueRow,guestAggregate,dateSerial,displayDate} from '../lib/domain.js';
+const guestReads=new Set([
+ 'overview','calendar','calendar-tasks','acquisition-periods','one-pp-review','linked-sheet',
+ 'folders','clinics','pks','notes','rekap','logs','guest-refund-history'
+]);
+const guestQueryPosts=new Set(['linked-sheet','clinics']);
 const respond=(res,status,data)=>{res.status(status).json(data);};
 const redirect=(res,url)=>{res.statusCode=302;res.setHeader('Location',url);res.end();};
 const cleanError=e=>e.status&&e.status<500?e.message:(e.message||'Terjadi kendala').slice(0,220);
@@ -61,15 +66,23 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   res.setHeader('Set-Cookie',[cookie('mw_admin',sign({kind:'admin',email},28800),28800),cookie('mw_oauth','',0),cookie('mw_guest','',0)]);
   return redirect(res,'/');
  }
- if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session'},ttl),ttl));return respond(res,200,{ok:true});}
+ if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session',scope:t.scope==='workspace'?'workspace':'presentation'},ttl),ttl));return respond(res,200,{ok:true});}
  if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0),...refundGmailLogout()]);return respond(res,200,{ok:true});}
  if(action==='presentation'&&method==='GET'){
   if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);
   const {summary,weekly,sentTotal,signedTotal}=await readTeamOverview();
   return respond(res,200,{...guestAggregate(summary),weekly,sentTotal,signedTotal});
  }
- requireAdmin(req);if(method==='POST')requireOrigin(req);
- const {email}=session(req);
+ const access=session(req);
+ const guest=access.role==='guest'&&access.scope==='workspace';
+ if(guest){
+  if(!(method==='GET'&&guestReads.has(action))&&!(method==='POST'&&guestQueryPosts.has(action))){
+   throw fail('Akses tamu hanya untuk melihat data.',403);
+  }
+ }else requireAdmin(req);
+ if(method==='POST')requireOrigin(req);
+ const {email}=access;
+ if(action==='guest-refund-history'&&method==='GET')return respond(res,200,{rows:await guestRefundHistory()});
  if(action==='spk-one-pp-create'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuat SPK One PP.',403);
   return respond(res,201,createSpkOnePP(body(req)));
@@ -133,14 +146,14 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='linked-sheet'&&['GET','POST'].includes(method)){
   const params=method==='POST'?body(req):req.query;
-  const {items}=await workspaceFolders();
+  const {items}=await workspaceFolders(undefined,{readOnly:guest});
   const item=items.find(i=>i.id===params.id&&i.kind==='link');
   if(!item)throw fail('Sumber tidak ditemukan',404);
   const page=Number(params.page||1);
   if(!Number.isSafeInteger(page)||page<1)throw fail('Halaman tidak valid');
   return respond(res,200,await previewLinked(item.url,page,typeof params.gid==='string'?params.gid:undefined,params.filters,params.choiceColumn,params,item.preferredTab));
  }
- if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders());
+ if(action==='folders'&&method==='GET')return respond(res,200,await workspaceFolders(undefined,{readOnly:guest}));
  if(action==='file-upload'&&method==='POST')return respond(res,200,await uploadDocument(body(req)));
  if(action==='folder-move'&&method==='POST'){
   const {id,parent}=body(req);
@@ -148,7 +161,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='folder-remove'&&method==='POST')return respond(res,200,await removeWorkspaceItem(body(req).id));
  if(action==='folder-add'&&method==='POST')return respond(res,200,await workspaceFolders(body(req)));
- if(action==='guest-link'&&method==='POST'){return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',nonce:random()},7200),expiresIn:7200});}
+ if(action==='guest-link'&&method==='POST'){
+  const scope=req.body&&body(req).scope==='workspace'?'workspace':'presentation';
+  if(scope==='workspace'&&email!==ADMIN_EMAIL)throw fail('Gunakan akun kerja PrimaKu untuk membagikan Workspace.',403);
+  return respond(res,200,{url:cfg().url+'/#guest='+sign({kind:'guest-link',scope,nonce:random()},7200),expiresIn:7200});
+ }
  if(action==='overview'&&method==='GET'){
   const day=req.query.periodDay||today();
   dateSerial(day);
@@ -249,7 +266,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='pks-update'&&method==='POST'){const b=body(req),n=Number(b.row);if(!Number.isInteger(n)||n<2||n>50000)throw fail('Baris tidak valid');const r=(await tabRows(tabs.pks,`A${n}:K${n}`))[0]||[];if(r[0]!==b.name||!equal(r[8],b.expectedVerification)||!equal(r[9],b.expectedNote))throw fail('Data berubah. Muat ulang.',409);const status=clean(b.verification,100);if(!['Belum diverifikasi','Terverifikasi','Perlu review'].includes(status))throw fail('Status verifikasi tidak valid');if(status==='Terverifikasi'&&!r[5])throw fail('Dokumen belum tersedia');const updates=[[`I${n}`,status],[`J${n}`,clean(b.note,2000)]];if(status==='Terverifikasi'&&['RETURNED','SIGNED VERIFIED'].includes(r[3]))updates.push([`D${n}`,'SIGNED VERIFIED']);else if(r[3]==='SIGNED VERIFIED'&&status!=='Terverifikasi')updates.push([`D${n}`,'RETURNED']);await writeCells(cfg().personal,tabs.pks,updates);return respond(res,200,{ok:true});}
  if(action==='notes'&&method==='GET'){
-  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuka Personal Notes.',403);
+  if(!guest&&email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuka Personal Notes.',403);
   return respond(res,200,await listNotes());
  }
  if(action==='note-edit'&&method==='POST'){

@@ -42,4 +42,22 @@ test('guest links grant read-only access to sanitized team meeting data',async t
   assert.doesNotMatch(JSON.stringify(meeting.data),/rahasia/);
   assert.equal((await call('clinics',{cookie})).code,403);
   assert.equal((await call('guest-link',{method:'POST',cookie})).code,403);
+
+  const expanded=await call('guest-link',{method:'POST',cookie:admin,body:{scope:'workspace'}});
+  assert.equal(expanded.code,200);
+  const workspaceToken=new URLSearchParams(new URL(expanded.data.url).hash.slice(1)).get('guest');
+  const workspaceSession=await call('guest-redeem',{method:'POST',body:{token:workspaceToken}});
+  const workspaceCookie=workspaceSession.headers.get('Set-Cookie').split(';')[0];
+  assert.deepEqual((await call('session',{cookie:workspaceCookie})).data,{role:'guest',scope:'workspace'});
+  assert.equal((await call('overview',{cookie:workspaceCookie})).code,200);
+  for(const action of [
+    'guest-link','profile','folder-add','folder-move','folder-remove','file-upload','sheet-add-row','sheet-edit-cell',
+    'sheet-comment','clinic-update','pks-update','note-edit','note-create','calendar-create',
+    'calendar-task-create','calendar-task-complete','one-pp-review','refund-history','refund-send','pks-create','spk-one-pp-create'
+  ]){
+    assert.equal((await call(action,{method:'POST',cookie:workspaceCookie,body:{}})).code,403,action);
+  }
+  for(const action of ['refund-history','refund-gmail','profile','spotify-connect','calendar-guests']){
+    assert.equal((await call(action,{cookie:workspaceCookie})).code,403,action);
+  }
 });
