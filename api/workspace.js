@@ -2,7 +2,7 @@ import {createSpkOnePP} from '../lib/spk-one-pp.js';
 import {createPks} from '../lib/pks-document.js';
 import {refundHistory} from '../lib/refund-history.js';
 import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
-import {acquisitionClinicMatcher} from '../lib/acquisition-clinics.js';
+import {acquisitionClinicMatcher,clinicColumn,clinicDateColumns,clinicTableWidth,pksDateHeading} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
 import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify,searchSpotify} from '../lib/spotify.js';
@@ -155,17 +155,18 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const params=method==='POST'?body(req):req.query;
   const {team}=cfg();
   if(params.choiceColumn!==undefined){
-   const column=col(parseFilterColumn(params.choiceColumn,31));
+   const column=col(parseFilterColumn(params.choiceColumn,clinicTableWidth));
    return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE'),params));
   }
   const range=dateRange(params);
   const metric=clean(params.metric,100);
-  const dateColumn=params.dateColumn===undefined?20:parseFilterColumn(params.dateColumn,31);
-  const exactWeek=params.weekly==='1'&&range.from&&range.to&&[20,21].includes(dateColumn);
-  const letter=col(dateColumn);
+  const status=norm(clean(params.status,100));
+  const pksHeading=pksDateHeading(status);
+  const exactWeek=params.weekly==='1'&&range.from&&range.to&&pksHeading;
+  const lastColumn=col(clinicTableWidth-1);
   const [[header,...rows],rawDates,metricData]=await Promise.all([
-   values(team,tabs.clinic,'A1:AE','FORMATTED_VALUE'),
-   metric?values(team,tabs.clinic,'A2:AE'):exactWeek?values(team,tabs.clinic,letter+'2:'+letter):[],
+   values(team,tabs.clinic,'A1:'+lastColumn,'FORMATTED_VALUE'),
+   metric||exactWeek?values(team,tabs.clinic,'A2:'+lastColumn):[],
    metric?(async()=>{
      const dashboard=readAcquisitionPeriods(await values(team,tabs.dashboard,'A1:60'),true);
      const selected=dashboard.metrics.find(item=>item.label===metric);
@@ -182,18 +183,22 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
        }
      }
      const expected=index>=0?selected.values[index]:selected.total;
-     return {expected,match:acquisitionClinicMatcher(metric,range,formula)};
+     return {expected,formula,options:dashboard.metrics.map(item=>item.label)};
    })():null
   ]);
   if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
    throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
   }
-  const q=norm(clean(params.q,150)),status=norm(clean(params.status,100));
+  const dateColumns=clinicDateColumns(header);
+  const pksDateColumn=pksHeading?clinicColumn(header,pksHeading):-1;
+  const dateColumn=exactWeek?pksDateColumn:params.dateColumn===undefined?dateColumns[0]:parseFilterColumn(params.dateColumn,clinicTableWidth);
+  const matchMetric=metricData&&acquisitionClinicMatcher(metric,range,metricData.formula,header);
+  const q=norm(clean(params.q,150));
   const page=Math.max(1,Math.min(500,Number.parseInt(params.page)||1)),size=40;
-  const filters=parseFilters(params.filters,31);
-  const matching=rows.map((cells,index)=>({cells,row:index+2,hits:metricData?.match(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
-   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[0],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,31).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
-  const columns=Array.from({length:31},(_,i)=>header[i]||col(i));
+  const filters=parseFilters(params.filters,clinicTableWidth);
+  const matching=rows.map((cells,index)=>({cells,row:index+2,hits:matchMetric?.(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
+   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[dateColumn],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,clinicTableWidth).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
+  const columns=Array.from({length:Math.min(header.length,clinicTableWidth)},(_,i)=>header[i]||col(i));
   const progressKey=cells=>norm(cells[7])||'__blank__';
   const progressLabels=new Map(rows.filter(cells=>norm(cells[0])).map(cells=>[
     progressKey(cells),String(cells[7]??'').trim()||'Belum diisi'
@@ -204,9 +209,8 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
     progressCounts.set(key,(progressCounts.get(key)||0)+1);
   }
   const found=status?matching.filter(({cells})=>progressKey(cells)===status):matching;
-  const pksDateColumn=new Map([['sent pks',20],['sign pks',21]]).get(status);
-  const missingPksDate=pksDateColumn===undefined?null:{
-   column:pksDateColumn,
+  const missingPksDate=pksDateColumn<0?null:{
+   column:pksDateColumn,letter:col(pksDateColumn),status,
    clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!String(cells[pksDateColumn]??'').trim()
     ?[{name:cells[0],row:index+2}]:[])
   };
@@ -215,8 +219,8 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
     .map(({value,label})=>({value,label,count:progressCounts.get(value)||0}))
     .sort((a,b)=>b.count-a.count);
   const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
-  return respond(res,200,{columns,statuses,progressOptions,progressChart,missingPksDate,total:found.length,page,size,
-   ...(metricData?{metricDetail:{expected:metricData.expected,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
+  return respond(res,200,{columns,statuses,progressOptions,progressChart,dateColumns,missingPksDate,total:found.length,page,size,
+   ...(metricData?{metricDetail:{expected:metricData.expected,options:metricData.options,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
    source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({
     cells,row,

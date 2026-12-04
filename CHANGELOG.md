@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-04 09:47 WIB — Memperbaiki detail Responded dari tanggal di sheet tim dan menambahkan pilihan metrik serta status pada detail grafik akuisisi.
 - 2026-12-04 00:49 WIB — Menambahkan format tebal, miring, garis bawah, coret, dan emoji pada Personal Notes yang tersinkron ke Google Docs.
 - 2026-12-04 00:41 WIB — Menambahkan edit judul dan isi Personal Notes langsung ke Google Docs dengan pengecekan revisi.
 - 2026-12-04 00:38 WIB — Mengisi subjek bawaan email refund dengan format Refund Vaccine dan tanggal pengisian WIB.

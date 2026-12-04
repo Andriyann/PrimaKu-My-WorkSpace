@@ -527,7 +527,7 @@ function openDaySource(key){
  return navigate(key);
 }
 function openPksWeek(weekly,signed){
- clinicState={q:'',status:signed?'Sign PKS':'Sent PKS',page:1,dateColumn:signed?'21':'20',
+ clinicState={q:'',status:signed?'Sign PKS':'Sent PKS',page:1,
    from:weekly.start,to:weekly.end,weekly:'1'};
  tableFilters.delete('clinics');
  return navigate('clinics');
@@ -568,7 +568,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data));if(menuPresentation){
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(next==='presentation'||role==='guest'){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':{const {item,page,gid,q,participation}=sourceView;const chartColumn=presentationColumns.get(sourceFilterKey(item,gid));data=await readTable('linked-sheet',{id:item.id,page,...(menuPresentation?{chartColumn:chartColumn??'auto'}:{}),...(participation?{participation}:{}),...(q?{q}:{}),...(gid==null?{}:{gid}),...filterParams(sourceFilterKey(item,gid)),...getDates(sourceFilterKey(item,gid))});break;}case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data).filter(item=>item!=null));if(menuPresentation){
  const summary=menuPresentationSummary(next,data);
  if(summary)el.querySelector('.heading')?.after(summary);
  presentationRefresh=Date.now();
@@ -693,15 +693,15 @@ function showSource(item,page=1,gid,q='',participation=''){
  return navigate('linked-sheet');
 }
 const canEditSheets=()=>!demo&&!menuPresentation&&accountEmail==='andrian.wicaksono@primaku.com';
-function addSheetRow(target,columns,refresh){
+const clinicCheckboxes=new Set(['BV/BL','SV','RME','1PP','Group WA','Akun registered','Training','Live BV/BL','Live RME']);
+function addSheetRow(target,columns,refresh,dateColumns=[]){
  if(!canEditSheets()||!columns.length)return null;
  return btn('+ Tambah baris',()=>{
    const clinic=target.source==='clinics';
-   const checks=new Set([8,9,10,11,12,13,15,16,17]);
-   const dates=new Set([14,20,21,24,25,26,27,29,30]);
+   const dates=new Set(dateColumns);
    const controls=columns.map((label,i)=>{
      const name=String(i);
-     const control=clinic&&checks.has(i)
+     const control=clinic&&clinicCheckboxes.has(label)
        ?select(name,[{value:'',label:'Kosong'},{value:'true',label:'Dicentang'},{value:'false',label:'Tidak dicentang'}])
        :input(name,'','',clinic&&dates.has(i)?'date':'text');
      control.setAttribute('aria-label',label);
@@ -1427,23 +1427,34 @@ function renderDashboard(d){
 function renderPresentation(s){app.replaceChildren(div('presentation',div('presentation-top',div('row',div('brand-icon','MW'),div('',h('div',{class:'eyebrow'},'PRIMAKU · MEETING VIEW'),h('h1',{},'Acquisition Overview')),healthDoodle('presentation')),div('row',h('span',{class:'badge good'},'Read-only • Guest-safe'),btn('↻ Refresh',()=>navigate('presentation')),pdfButton('Acquisition Overview',()=>document.querySelector('.presentation')),role==='admin'?btn('+ Jadwal baru',()=>newEvent(),'primary'):null,btn(role==='admin'?'Keluar mode meeting':'Keluar',()=>role==='admin'?navigate('dashboard'):logout()))),p('Ringkasan data workspace · '+dateText(today())+' · WIB','muted'),teamAcquisition({summary:s,sentTotal:s.sentTotal,signedTotal:s.signedTotal},()=>navigate('presentation')),panel('Sebaran area','Agregat data tanpa nama klinik atau tautan dokumen',bars(s.byArea,Math.max(...s.byArea.map(x=>x[1]),1))),p('Mode presentasi tidak menampilkan catatan, kontak, email, agenda pribadi, atau file PKS.','muted')));}
 function renderClinics(d){
  const search=input('q','Cari nama, alamat, PIC, atau isi kolom lain',clinicState.q);
- const stat=select('status',[{label:'Semua progress',value:''},...(d.progressOptions||d.statuses)],
+ const metricOptions=d.metricDetail?.options||[];
+ const progressOptions=d.progressOptions||d.statuses.map(label=>({label,value:label}));
+ const stat=select('status',[
+   {label:'Semua progress',value:''},
+   ...metricOptions.map(label=>({label,value:'metric:'+label})),
+   ...progressOptions.map(option=>metricOptions.some(metric=>metric.toLowerCase()===option.label.toLowerCase())
+     ?{...option,label:option.label+' · status saat ini'}:option)
+ ],d.metricDetail?'metric:'+clinicState.metric:
    d.progressOptions?String(clinicState.status||'').toLowerCase().trim().replace(/\s+/g,' '):clinicState.status);
- const filter=()=>{
-   clinicState={...clinicState,q:search.value,status:stat.value,page:1};
+ stat.setAttribute('aria-label','Progress atau metrik akuisisi');
+ const applyStatus=status=>{
+   const metric=status.startsWith('metric:')?status.slice(7):'';
+   const clearPeriod=Boolean((clinicState.metric&&!metric)||(clinicState.weekly&&status!==clinicState.status.toLowerCase()));
+   clinicState={...clinicState,...(clearPeriod?{from:'',to:'',weekly:''}:{}),
+     q:search.value,status:metric?'':status,metric,page:1};
    navigate('clinics');
  };
+ const filter=()=>applyStatus(stat.value);
  search.addEventListener('keydown',e=>{if(e.key==='Enter')filter();});
  stat.addEventListener('change',filter);
- const checks=new Set([8,9,10,11,12,13,15,16,17]);
  const missing=d.missingPksDate;
  const missingRows=new Set(missing?.clinics.map(clinic=>clinic.row));
- const pksStatus=missing?.column===20?'Sent PKS':'Sign PKS';
+ const pksStatus=missing?.status==='sent pks'?'Sent PKS':'Sign PKS';
  const missingNotice=missing?.clinics.length?h('details',{class:'notice'},
    h('summary',{},number(missing.clinics.length)+' klinik '+pksStatus+' belum punya tanggal PKS'),
    p('Kolom '+d.columns[missing.column]+' kosong di spreadsheet tim. Daftar ini mencakup seluruh klinik dengan status tersebut.'),
    h('ul',{},missing.clinics.map(clinic=>h('li',{},d.source
-     ?link(clinic.name,d.source+'&range='+(missing.column===20?'U':'V')+clinic.row):clinic.name)))):
+     ?link(clinic.name,d.source+'&range='+missing.letter+clinic.row):clinic.name)))):
    missing?div('notice success','✓ Berhasil! Semua klinik berstatus '+pksStatus+' sudah memiliki tanggal '+pksStatus+'.'):null;
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
@@ -1451,7 +1462,7 @@ function renderClinics(d){
    if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
      div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
    if(i===7&&value)return div('',badge(value),missingRows.has(row)?p('Tanggal PKS belum diisi','muted'):null);
-   if(checks.has(i)&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
+   if(clinicCheckboxes.has(d.columns[i])&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
      const checked=String(value).toUpperCase()==='TRUE';
      return h('span',{class:checked?'clinic-check checked':'clinic-check',role:'img','aria-label':checked?'Dicentang':'Tidak dicentang'},checked?'☑':'☐');
    }
@@ -1466,34 +1477,25 @@ function renderClinics(d){
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
      canEditSheets()?btn('Buat SPK One PP',()=>navigate('spk-one-pp')):null,
-     pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics')),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+     pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics'),d.dateColumns),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
-   d.progressChart?.length?panel('Progress Akuisisi BV',null,
-     statusDonut(d.progressChart,stat.value,status=>{
-       clinicState={...clinicState,status,page:1};
-       navigate('clinics');
-     }),
-     stat.value?btn('Hapus filter progress',()=>{
-       clinicState={...clinicState,status:'',page:1};
-       navigate('clinics');
-     },'small'):null):null,
+   !d.metricDetail&&d.progressChart?.length?panel('Progress Akuisisi BV',null,
+     statusDonut(d.progressChart,stat.value,applyStatus),
+     stat.value?btn('Hapus filter progress',()=>applyStatus(''),'small'):null):null,
    missingNotice,
-   panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua 31 kolom',
+   panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua '+d.columns.length+' kolom',
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
-     dateControls(clinicState,range=>{
+     d.metricDetail?null:dateControls({...clinicState,dateColumn:clinicState.weekly?String(d.missingPksDate?.column??''):clinicState.dateColumn},range=>{
        const {from,to,dateColumn}=range;
        clinicState={...clinicState,from,to,dateColumn,weekly:'',metric:'',page:1};
        navigate('clinics');
-     },[14,20,21,24,25,26,27,29,30].map(i=>({value:String(i),label:d.columns[i]}))),
+     },(d.dateColumns||[]).map(i=>({value:String(i),label:d.columns[i]}))),
      clinicState.weekly?p('Periode dan aturan hitung mengikuti Dashboard Data Klinik tim.','muted'):null,
      d.metricDetail?div('notice',h('strong',{},clinicState.metric),
        p(clinicState.from?dateText(clinicState.from)+' – '+dateText(clinicState.to):'Total di sheet'),
        p(number(d.total)+' klinik cocok · '+number(d.metricDetail.matches)+' catatan cocok'+
          (d.metricDetail.expected==null?'':' · '+number(d.metricDetail.expected)+' di Dashboard Data Klinik')),
-       btn('Hapus filter metrik',()=>{
-         clinicState={...clinicState,metric:'',from:'',to:'',page:1};
-         navigate('clinics');
-       },'small')):null,grid,
+       btn('Hapus filter metrik',()=>applyStatus(''),'small')):null,grid,
      div('pager',p(`Halaman ${d.page} dari ${Math.max(1,Math.ceil(d.total/d.size))}`,'muted'),
        div('row',btn('←',()=>move(-1),'small',{disabled:d.page<=1}),
          btn('→',()=>move(1),'small',{disabled:d.page*d.size>=d.total}))))
