@@ -41,3 +41,23 @@ test('One PP participation counts both groups before filtering and includes rows
   assert.deepEqual(result.chart,{column:2,rows:1,groups:[{label:'No',count:1}],other:0});
   assert.equal(result.total,1);
 });
+
+test('pivot aggregates filtered rows across pages using native numeric values',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>{
+    const address=new URL(url);
+    const path=decodeURIComponent(address.pathname);
+    if(path.endsWith('A1:C10'))return Response.json({values:[['Wilayah','Nominal','Status']]});
+    if(path.endsWith('A2:C60'))return Response.json({values:[
+      ...Array.from({length:41},()=>['Barat','Rp 1.000','Aktif']),
+      ['Barat','-Rp 500','Aktif'],['Timur','—','Aktif'],['Barat','Rp 900','Arsip']
+    ]});
+    if(path.endsWith('B2:B60')){
+      assert.equal(address.searchParams.get('valueRenderOption'),'UNFORMATTED_VALUE');
+      return Response.json({values:[...Array.from({length:41},()=>[1000]),[-500],[],[900]]});
+    }
+    return Response.json({sheets:[{properties:{title:'Data',sheetId:1,gridProperties:{rowCount:60,columnCount:3}}}]});
+  });
+  const result=await previewLinked('https://docs.google.com/spreadsheets/d/source/edit',1,'1',
+    [{column:2,operator:'equals',value:'Aktif'}],undefined,{pivotColumn:'0',pivotValue:'1',pivotOperation:'sum'});
+  assert.deepEqual(result,{rows:43,groups:[{label:'Barat',value:40500},{label:'Timur',value:null}]});
+});

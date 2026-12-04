@@ -29,8 +29,11 @@ function bars(entries,max,onSelect){
  }));
 }
 function verticalBars(entries,onSelect){
- const max=Math.max(1,...entries.map(([,value])=>value??0));
- const heightFor=value=>Math.max(0,118*(value??0)/max);
+ const max=Math.max(0,...entries.map(([,value])=>value??0));
+ const min=Math.min(0,...entries.map(([,value])=>value??0));
+ const span=max-min||1;
+ const zero=min<0?6+118*max/span:124;
+ const heightFor=value=>118*Math.abs(value??0)/span;
  const needsMarker=value=>heightFor(value)>0&&heightFor(value)<5;
  return div('',div('vertical-chart',entries.map(([label,value])=>{
    const height=heightFor(value);
@@ -38,14 +41,21 @@ function verticalBars(entries,onSelect){
    svg.setAttribute('viewBox','0 0 56 124');
    svg.setAttribute('aria-hidden','true');
    const bar=document.createElementNS(svg.namespaceURI,'rect');
-   for(const [key,attribute] of Object.entries({x:7,y:124-height,width:42,height,rx:Math.min(6,height/2)})){
+   for(const [key,attribute] of Object.entries({x:7,y:value<0?zero:zero-height,width:42,height,rx:Math.min(6,height/2)})){
      bar.setAttribute(key,attribute);
    }
    svg.append(bar);
+   if(min<0){
+     const baseline=document.createElementNS(svg.namespaceURI,'line');
+     for(const [key,attribute] of Object.entries({x1:0,x2:56,y1:zero,y2:zero,stroke:'currentColor','stroke-opacity':0.35})){
+       baseline.setAttribute(key,attribute);
+     }
+     svg.append(baseline);
+   }
    if(needsMarker(value)){
      const marker=document.createElementNS(svg.namespaceURI,'circle');
      marker.setAttribute('cx','28');
-     marker.setAttribute('cy',String(121-height));
+     marker.setAttribute('cy',String(value<0?Math.min(121,zero+height):Math.max(3,zero-height-3)));
      marker.setAttribute('r','3');
      svg.append(marker);
    }
@@ -918,6 +928,47 @@ function linkedPresentationChart(data,key,reload){
    series.length?verticalBars(series):div('empty','Tidak ada baris untuk grafik.'));
  return card;
 }
+function openLinkedPivot(item,gid,columns,q,participation){
+ const choices=columns.map((label,i)=>({value:String(i),label}));
+ const group=select('group',choices,choices[0].value);
+ const metric=select('metric',choices,choices[0].value);
+ const operation=select('operation',[
+   {value:'count',label:'Jumlah baris'},{value:'sum',label:'Total nilai'},{value:'average',label:'Rata-rata'}
+ ],'count');
+ const metricField=field('Kolom nilai',metric);
+ group.setAttribute('aria-label','Kelompokkan baris berdasarkan');
+ operation.setAttribute('aria-label','Perhitungan');
+ metric.setAttribute('aria-label','Kolom nilai');
+ const toggleMetric=()=>{metricField.style.display=operation.value==='count'?'none':'';};
+ toggleMetric();
+ operation.addEventListener('change',toggleMetric);
+ const result=div('');
+ const apply=h('button',{type:'submit',class:'btn primary'},'Tampilkan pivot');
+ const form=h('form',{},div('toolbar',field('Kelompokkan baris berdasarkan',group),
+   field('Perhitungan',operation),metricField,apply),result);
+ const key=sourceFilterKey(item,gid);
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   apply.disabled=true;
+   result.replaceChildren(loading());
+   const label=operation.selectedOptions[0].textContent;
+   const groupLabel=group.selectedOptions[0].textContent;
+   try{
+     const pivot=await readTable('linked-sheet',{id:item.id,gid,q,participation,
+       pivotColumn:group.value,pivotOperation:operation.value,pivotValue:metric.value,
+       ...filterParams(key),...getDates(key)});
+     const groups=pivot.groups.sort((a,b)=>(b.value??-Infinity)-(a.value??-Infinity)||a.label.localeCompare(b.label,'id'));
+     const numericGroups=groups.filter(entry=>entry.value!==null);
+     const chart=numericGroups.slice(0,12);
+     const chartLabel=chart.length<numericGroups.length?'Grafik · 12 nilai tertinggi':'Grafik pivot';
+     result.replaceChildren(p(number(pivot.rows)+' baris sumber sesuai filter aktif','muted'),
+       ...(chart.length?[h('h3',{},chartLabel),verticalBars(chart.map(({label,value})=>[label,value]))]:[]),
+       table([groupLabel,label],groups.map(({label,value})=>[label,value===null?'—':number(value)])));
+   }catch(error){result.replaceChildren(p(error.message,'notice'));}
+   finally{apply.disabled=false;}
+ });
+ showModal('Buat pivot table','Gunakan kolom dan filter dari tab spreadsheet yang sedang dibuka.',form);
+}
 function renderSource(data,{search:activeSearch,review:activeReview}={}){
  if(sourceView.gid==null){
    sourceView.gid=String(data.gid);
@@ -986,7 +1037,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
  }
  return [
    btn('← Kembali ke folder',()=>navigate('folders'),'small'),
-   heading(item.name,data.title,pdfButton(item.name,()=>exportTableRows('linked-sheet',
+   heading(item.name,data.title,data.rows.length?btn('Buat pivot table',()=>openLinkedPivot(item,gid,data.columns,q,participation)):null,pdfButton(item.name,()=>exportTableRows('linked-sheet',
      {id:item.id,gid,q,participation,...filterParams(key),...getDates(key)})),addSheetRow({source:item.id,gid:String(data.gid)},data.columns,()=>reload()),link('Buka Google Sheets ↗',data.source,'btn')),
    menuPresentation&&!data.participation?linkedPresentationChart(data,key,reload):null,
    data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,search.value.trim(),next)):null,
