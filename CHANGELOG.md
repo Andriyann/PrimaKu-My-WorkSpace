@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-07 00:25 WIB — Menyesuaikan kolom Data Akuisisi Klinik dari header terbaru dan memeriksa perubahan kolom sebelum menyimpan ke spreadsheet.
 - 2026-12-04 17:01 WIB — Menambahkan Guest Link untuk melihat menu Workspace dengan akses baca di server dan ringkasan riwayat refund.
 - 2026-12-04 16:25 WIB — Menampilkan hingga 100 baris per halaman beserta rentang dan total data pada semua tab spreadsheet serta Data Akuisisi Klinik.
 - 2026-12-04 16:11 WIB — Menambahkan petunjuk Pilih tab sheet di atas dropdown spreadsheet yang ditautkan.

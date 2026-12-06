@@ -7,6 +7,7 @@ test('clinic cell actions preserve formulas, check stale rows and write to the t
     GOOGLE_CLIENT_ID:'client',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_REFRESH_TOKEN:'refresh',
     TEAM_SHEET_ID:'team'
   });
+  const header=['Group','Nama Faskes','Alamat','PROGRESS AKUISISI BV','SV','Tgl Respond'];
   const calls=[];
   t.mock.method(globalThis,'fetch',async (resource,options)=>{
     const url=new URL(resource);
@@ -24,6 +25,7 @@ test('clinic cell actions preserve formulas, check stale rows and write to the t
         {formattedValue:'Lama',userEnteredValue:{stringValue:'Lama'}}
       ]}]}]}]});
     }
+    if(url.pathname.includes('/values/'))return Response.json({values:[header]});
     assert.equal(url.pathname,'/v4/spreadsheets/team');
     return Response.json({sheets:[{properties:{
       title:'Data Akuisisi Klinik',sheetId:885807298,gridProperties:{rowCount:20,columnCount:31}
@@ -42,10 +44,13 @@ test('clinic cell actions preserve formulas, check stale rows and write to the t
   assert.deepEqual(calls[1].body.requests,[{insertComment:{
     content:'Periksa data ini',coordinate:{sheetId:885807298,rowIndex:4,columnIndex:2}
   }}]);
-  await assert.rejects(appendSheetRow({source:'clinics',values:['','Alamat']}),/Nama Faskes/);
-  await appendSheetRow({source:'clinics',values:['Klinik Baru','Alamat','','','','081234','','','true']});
+  const input={source:'clinics',columns:header,values:['Group A','Klinik Baru','Alamat','','true','2026-12-02']};
+  await assert.rejects(appendSheetRow({...input,values:['Group A','']}),/Nama Faskes/);
+  await assert.rejects(appendSheetRow({...input,columns:[...header].reverse()}),/Kolom spreadsheet berubah/);
+  await appendSheetRow(input);
   assert.match(decodeURIComponent(calls[2].url.pathname),/'Data Akuisisi Klinik'!A:AE:append$/);
   assert.equal(calls[2].url.searchParams.get('insertDataOption'),'INSERT_ROWS');
-  assert.equal(calls[2].body.values[0][5],'081234');
-  assert.equal(calls[2].body.values[0][8],true);
+  assert.equal(calls[2].body.values[0][1],'Klinik Baru');
+  assert.equal(calls[2].body.values[0][4],true);
+  assert.equal(typeof calls[2].body.values[0][5],'number');
 });

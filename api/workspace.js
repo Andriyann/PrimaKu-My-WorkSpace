@@ -2,7 +2,7 @@ import {createSpkOnePP} from '../lib/spk-one-pp.js';
 import {createPks} from '../lib/pks-document.js';
 import {guestRefundHistory,refundHistory} from '../lib/refund-history.js';
 import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmailConnected,refundGmailLogout,startRefundGmail} from '../lib/refund.js';
-import {acquisitionClinicMatcher,clinicColumn,clinicDateColumns,clinicTableWidth,pksDateHeading} from '../lib/acquisition-clinics.js';
+import {acquisitionClinicMatcher,clinicCheckboxColumns,clinicColumn,clinicDateColumns,clinicSchema,pksDateHeading,teamClinicTab} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
 import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify,searchSpotify} from '../lib/spotify.js';
@@ -30,11 +30,18 @@ const redirect=(res,url)=>{res.statusCode=302;res.setHeader('Location',url);res.
 const cleanError=e=>e.status&&e.status<500?e.message:(e.message||'Terjadi kendala').slice(0,220);
 const textLink=(v)=>typeof v==='string'&&/^https:\/\/(drive\.google\.com|docs\.google\.com|mail\.google\.com|calendar\.google\.com)\//.test(v)?v:'';
 async function readTeamOverview(day=today()){
- const [clinics,dashboard]=await batchValues(cfg().team,[[tabs.clinic,'A1:AH'],[tabs.dashboard,'A7:20']]);
- if(norm(clinics[0]?.[0])!=='nama faskes'||norm(clinics[0]?.[7])!=='progress akuisisi bv'){
-  throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
- }
- return teamOverview(clinics,day,dashboard);
+ const sheet=await teamClinicTab();
+ const [clinics,dashboard]=await batchValues(sheet.id,[[sheet.title,'A1:'+sheet.end],[tabs.dashboard,'A7:20']]);
+ const {name,progress}=clinicSchema(clinics[0]);
+ const header=clinics[0];
+ const indexes={0:name,3:clinicColumn(header,'Area'),7:progress,16:clinicColumn(header,'Live BV/BL'),
+   17:clinicColumn(header,'Live RME'),24:clinicColumn(header,'Initial Contact')};
+ const rows=clinics.slice(1).map(cells=>{
+   const row=[];
+   for(const [target,source] of Object.entries(indexes))row[target]=cells[source];
+   return row;
+ });
+ return teamOverview([header,...rows],day,dashboard);
 }
 async function tabRows(tab,range){return values(cfg().personal,tab,range);}
 const sheetUrl=(id,gid)=>'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/edit#gid='+gid;
@@ -173,20 +180,19 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }
  if(action==='clinics'&&['GET','POST'].includes(method)){
   const params=method==='POST'?body(req):req.query;
-  const {team}=cfg();
+  const {id:team,title:clinicTitle,width,end:lastColumn,sheetId}=await teamClinicTab();
   if(params.choiceColumn!==undefined){
-   const column=col(parseFilterColumn(params.choiceColumn,clinicTableWidth));
-   return respond(res,200,filterChoices(await values(team,tabs.clinic,column+'2:'+column,'FORMATTED_VALUE'),params));
+   const column=col(parseFilterColumn(params.choiceColumn,width));
+   return respond(res,200,filterChoices(await values(team,clinicTitle,column+'2:'+column,'FORMATTED_VALUE'),params));
   }
   const range=dateRange(params);
   const metric=clean(params.metric,100);
   const status=norm(clean(params.status,100));
   const pksHeading=pksDateHeading(status);
   const exactWeek=params.weekly==='1'&&range.from&&range.to&&pksHeading;
-  const lastColumn=col(clinicTableWidth-1);
   const [[header,...rows],rawDates,metricData]=await Promise.all([
-   values(team,tabs.clinic,'A1:'+lastColumn,'FORMATTED_VALUE'),
-   metric||exactWeek||params.pivotSource==='1'?values(team,tabs.clinic,'A2:'+lastColumn):[],
+   values(team,clinicTitle,'A1:'+lastColumn,'FORMATTED_VALUE'),
+   metric||exactWeek||params.pivotSource==='1'?values(team,clinicTitle,'A2:'+lastColumn):[],
    metric?(async()=>{
      const dashboard=readAcquisitionPeriods(await values(team,tabs.dashboard,'A1:60'),true);
      const selected=dashboard.metrics.find(item=>item.label===metric);
@@ -198,30 +204,28 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
        const letter=col(column);
        const rows=await values(team,tabs.dashboard,letter+selected.row+':'+letter+(selected.row+(norm(metric)==='follow-up'?3:0)),'FORMULA');
        formula=rows[0]?.[0];
-       if(norm(metric)==='follow-up'&&!String(formula).includes(tabs.clinic)){
-         formula=rows.slice(1).map(row=>row[0]).filter(value=>String(value).includes(tabs.clinic)).join(' ');
+       if(norm(metric)==='follow-up'&&!String(formula).includes(clinicTitle)){
+         formula=rows.slice(1).map(row=>row[0]).filter(value=>String(value).includes(clinicTitle)).join(' ');
        }
      }
      const expected=index>=0?selected.values[index]:selected.total;
      return {expected,formula,options:dashboard.metrics.map(item=>item.label)};
    })():null
   ]);
-  if(norm(header?.[0])!=='nama faskes'||norm(header?.[7])!=='progress akuisisi bv'){
-   throw fail('Header Data Akuisisi Klinik pada spreadsheet tim tidak sesuai.',502);
-  }
+  const {name,progress}=clinicSchema(header);
   const dateColumns=clinicDateColumns(header);
   const pksDateColumn=pksHeading?clinicColumn(header,pksHeading):-1;
-  const dateColumn=exactWeek?pksDateColumn:params.dateColumn===undefined?dateColumns[0]:parseFilterColumn(params.dateColumn,clinicTableWidth);
-  const matchMetric=metricData&&acquisitionClinicMatcher(metric,range,metricData.formula,header);
+  const dateColumn=exactWeek?pksDateColumn:params.dateColumn===undefined?dateColumns[0]:parseFilterColumn(params.dateColumn,width);
+  const matchMetric=metricData&&acquisitionClinicMatcher(metric,range,metricData.formula,header,clinicTitle);
   const q=norm(clean(params.q,150));
   const size=sheetPageSize;
-  const filters=parseFilters(params.filters,clinicTableWidth);
+  const filters=parseFilters(params.filters,width);
   const matching=rows.map((cells,index)=>({cells,row:index+2,hits:matchMetric?.(rawDates[index]||[])||0})).filter(({cells,row,hits})=>
-   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[dateColumn],range):inDateRange(cells[dateColumn],range))&&norm(cells[0])&&(!q||cells.slice(0,clinicTableWidth).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
-  const columns=Array.from({length:Math.min(header.length,clinicTableWidth)},(_,i)=>header[i]||col(i));
-  const progressKey=cells=>norm(sheetCellText(cells[7]))||'__blank__';
-  const progressLabels=new Map(rows.filter(cells=>norm(cells[0])).map(cells=>[
-    progressKey(cells),sheetCellText(cells[7])||'Belum diisi'
+   (metricData?hits>0:exactWeek?matchesTeamWeek(rawDates[row-2]?.[dateColumn],range):inDateRange(cells[dateColumn],range))&&norm(cells[name])&&(!q||cells.slice(0,width).some(cell=>norm(cell).includes(q)))&&matchesFilters(cells,filters));
+  const columns=Array.from({length:Math.min(header.length,width)},(_,i)=>String(header[i]??'').trim()||col(i));
+  const progressKey=cells=>norm(sheetCellText(cells[progress]))||'__blank__';
+  const progressLabels=new Map(rows.filter(cells=>norm(cells[name])).map(cells=>[
+    progressKey(cells),sheetCellText(cells[progress])||'Belum diisi'
   ]));
   const progressCounts=new Map();
   for(const {cells} of matching){
@@ -233,21 +237,21 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   const page=Math.min(Math.max(1,Number.parseInt(params.page)||1),Math.max(1,Math.ceil(found.length/size)));
   const missingPksDate=pksDateColumn<0?null:{
    column:pksDateColumn,letter:col(pksDateColumn),status,
-   clinics:rows.flatMap((cells,index)=>norm(cells[0])&&progressKey(cells)===status&&!sheetCellText(cells[pksDateColumn])
-    ?[{name:cells[0],row:index+2}]:[])
+   clinics:rows.flatMap((cells,index)=>norm(cells[name])&&progressKey(cells)===status&&!sheetCellText(cells[pksDateColumn])
+    ?[{name:cells[name],row:index+2}]:[])
   };
   const progressOptions=[...progressLabels].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'id'));
   const progressChart=progressOptions.filter(({value})=>progressCounts.has(value)||value===status)
     .map(({value,label})=>({value,label,count:progressCounts.get(value)||0}))
     .sort((a,b)=>b.count-a.count);
-  const statuses=[...new Set(rows.filter(r=>norm(r[0])&&norm(r[7])).map(r=>String(r[7]).trim()))].sort();
-  return respond(res,200,{columns,statuses,progressOptions,progressChart,dateColumns,missingPksDate,total:found.length,page,size,
+  const statuses=[...new Set(rows.filter(r=>norm(r[name])&&norm(r[progress])).map(r=>String(r[progress]).trim()))].sort();
+  return respond(res,200,{columns,gid:sheetId,statuses,progressOptions,progressChart,dateColumns,clinicNameColumn:name,clinicNameLetter:col(name),progressColumn:progress,checkboxColumns:clinicCheckboxColumns(header),missingPksDate,total:found.length,page,size,
    ...(metricData?{metricDetail:{expected:metricData.expected,options:metricData.options,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
-   source:'https://docs.google.com/spreadsheets/d/'+team+'/edit#gid=885807298',
+   source:sheetUrl(team,sheetId),
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({
     cells,row,
     // Keep an older open dashboard readable while it reloads the current UI.
-    name:cells[0],address:cells[1],city:cells[2],area:cells[3],ae:cells[6],status:cells[7],
+    name:cells[name],address:cells[clinicColumn(header,'Alamat')],city:cells[clinicColumn(header,'Domisili')],area:cells[clinicColumn(header,'Area')],ae:cells[clinicColumn(header,'AE')],status:cells[progress],
     ambiguous:true
    }))
   });

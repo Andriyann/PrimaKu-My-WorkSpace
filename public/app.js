@@ -752,25 +752,24 @@ function showSource(item,page=1,gid,q='',participation=''){
  return navigate('linked-sheet');
 }
 const canEditSheets=()=>role==='admin'&&!demo&&!menuPresentation&&accountEmail==='andrian.wicaksono@primaku.com';
-const clinicCheckboxes=new Set(['BV/BL','SV','RME','1PP','Group WA','Akun registered','Training','Live BV/BL','Live RME']);
-function addSheetRow(target,columns,refresh,dateColumns=[]){
+function addSheetRow(target,columns,refresh,dateColumns=[],clinicNameColumn=-1,checkboxColumns=[]){
  if(!canEditSheets()||!columns.length)return null;
  return btn('+ Tambah baris',()=>{
    const clinic=target.source==='clinics';
    const dates=new Set(dateColumns);
    const controls=columns.map((label,i)=>{
      const name=String(i);
-     const control=clinic&&clinicCheckboxes.has(label)
+     const control=clinic&&checkboxColumns.includes(i)
        ?select(name,[{value:'',label:'Kosong'},{value:'true',label:'Dicentang'},{value:'false',label:'Tidak dicentang'}])
        :input(name,'','',clinic&&dates.has(i)?'date':'text');
      control.setAttribute('aria-label',label);
-     control.required=clinic&&i===0;
+     control.required=clinic&&i===clinicNameColumn;
      control.maxLength=2000;
      return control;
    });
    const form=h('form',{},div('form-grid',controls.map((control,i)=>field(columns[i],control))));
    showModal('Tambah baris','Baris baru disimpan di tab sumber Google Sheets.',submitForm(form,async values=>{
-     const result=await api('sheet-add-row',{...target,values:controls.map((_,i)=>values[i]??'')},true);
+     const result=await api('sheet-add-row',{...target,columns,values:controls.map((_,i)=>values[i]??'')},true);
      const address=result.range?.split('!').at(-1);
      notify(address?'Baris tersimpan di '+address+'.':'Baris tersimpan di sheet sumber.');
      await refresh();
@@ -786,7 +785,7 @@ function sheetRowActions(target,row,cells,columns,refresh){
    let request=0,state=null;
    const payload=()=>{
      const i=Number(column.value);
-     return {source:target.source,gid:target.gid,row,column:i,
+     return {source:target.source,gid:target.gid,row,column:i,columns,
        expected:Array.from({length:Math.max(cells.length,i+1)},(_,j)=>cells[j]??'')};
    };
    const form=h('form',{},field('Kolom',column),field('Tindakan',operation),editor);
@@ -1828,10 +1827,10 @@ function renderClinics(d){
  const refilter=()=>{clinicState.page=1;navigate('clinics');};
  const grid=table(filterColumns(d.columns,'clinics',refilter,(column,query)=>api('clinics',{choiceColumn:column,...query})),d.rows.map(({cells,row})=>d.columns.map((_,i)=>{
    const value=isBlankData(cells[i])?'':cells[i];
-   if(i===0&&d.source)return div('',link(String(value),d.source+'&range=A'+row),
-     div('',sheetRowActions({source:'clinics'},row,cells,d.columns,()=>navigate('clinics'))));
-   if(i===7&&value)return div('',badge(value),missingRows.has(row)?p('Tanggal PKS belum diisi','muted'):null);
-   if(clinicCheckboxes.has(d.columns[i])&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
+   if(i===d.clinicNameColumn&&d.source)return div('',link(String(value),d.source+'&range='+d.clinicNameLetter+row),
+     div('',sheetRowActions({source:'clinics',gid:String(d.gid)},row,cells,d.columns,()=>navigate('clinics'))));
+   if(i===(d.progressColumn??7)&&value)return div('',badge(value),missingRows.has(row)?p('Tanggal PKS belum diisi','muted'):null);
+   if(d.checkboxColumns?.includes(i)&&['TRUE','FALSE'].includes(String(value).toUpperCase())){
      const checked=String(value).toUpperCase()==='TRUE';
      return h('span',{class:checked?'clinic-check checked':'clinic-check',role:'img','aria-label':checked?'Dicentang':'Tidak dicentang'},checked?'☑':'☐');
    }
@@ -1846,7 +1845,7 @@ function renderClinics(d){
  return [
    heading('Data Akuisisi Klinik','Spreadsheet tim · Data Akuisisi Klinik',
      canEditSheets()?btn('Buat SPK One PP',()=>navigate('spk-one-pp')):null,
-     pivotButton('Data Akuisisi Klinik','clinics',{...clinicState,...filterParams('clinics')}),pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics'},d.columns,()=>navigate('clinics'),d.dateColumns),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
+     pivotButton('Data Akuisisi Klinik','clinics',{...clinicState,...filterParams('clinics')}),pdfButton('Data Akuisisi Klinik',()=>exportTableRows('clinics',{...clinicState,...filterParams('clinics')})),addSheetRow({source:'clinics',gid:String(d.gid)},d.columns,()=>navigate('clinics'),d.dateColumns,d.clinicNameColumn,d.checkboxColumns),d.source?link('Buka spreadsheet tim ↗',d.source,'btn'):null),
    onePPReviewNotice(),
    !d.metricDetail&&d.progressChart?.length?panel('Progress Akuisisi BV',null,
      statusDonut(d.progressChart,stat.value,applyStatus),

@@ -22,6 +22,27 @@ test('linked sheet searches the entire tab before paginating and preserves sourc
   assert.equal(result.more,false);
 });
 
+test('linked sheets discover new tabs and read current column order',async t=>{
+  let added=false;
+  t.mock.method(globalThis,'fetch',async url=>{
+    const path=decodeURIComponent(new URL(url).pathname);
+    if(path.endsWith('A1:B10'))return Response.json({values:[['Nama','Status']]});
+    if(path.endsWith('A2:B20'))return Response.json({values:[['Klinik A','Aktif']]});
+    if(path.endsWith('A1:C10'))return Response.json({values:[['Status','Nama','Catatan']]});
+    if(path.endsWith('A2:C20'))return Response.json({values:[['Aktif','Klinik A','Baru']]});
+    const tabs=[{sheetId:1,title:'Data lama',gridProperties:{rowCount:20,columnCount:2}}];
+    if(added)tabs.push({sheetId:2,title:'Data baru',gridProperties:{rowCount:20,columnCount:3}});
+    return Response.json({sheets:tabs.map(properties=>({properties}))});
+  });
+  const url='https://docs.google.com/spreadsheets/d/source/edit';
+  assert.deepEqual((await previewLinked(url,1,'1')).columns,['Nama','Status']);
+  added=true;
+  const result=await previewLinked(url,1,'2');
+  assert.deepEqual(result.tabs.map(tab=>tab.sheetId),[1,2]);
+  assert.deepEqual(result.columns,['Status','Nama','Catatan']);
+  assert.deepEqual(result.rows,[{row:2,cells:['Aktif','Klinik A','Baru']}]);
+});
+
 test('One PP participation counts both groups before filtering and includes rows beyond the first page',async t=>{
   t.mock.method(globalThis,'fetch',async url=>{
     const path=decodeURIComponent(new URL(url).pathname);
