@@ -6,7 +6,8 @@ import {acquisitionClinicMatcher,clinicCheckboxColumns,clinicColumn,clinicDateCo
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
 import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify,searchSpotify} from '../lib/spotify.js';
-import {appendSheetRow,sheetCellAction} from '../lib/sheet-actions.js';
+import {findSheetDuplicates} from '../lib/sheet-duplicates.js';
+import {appendSheetRow,sheetCellAction,sheetDuplicates} from '../lib/sheet-actions.js';
 import {eventDetails,directoryGuests,createCalendarEvent} from '../lib/calendar-events.js';
 import {dateRange,inDateRange,matchesTeamWeek} from '../lib/date-range.js';
 import {workspaceProfile} from '../lib/profile.js';
@@ -119,6 +120,11 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='spotify-disconnect'&&method==='POST'){
   disconnectSpotify(res);
   return respond(res,200,{ok:true});
+ }
+ const duplicateActions={'sheet-duplicates':'list','sheet-merge-preview':'preview','sheet-merge':'merge'};
+ if(method==='POST'&&Object.hasOwn(duplicateActions,action)){
+  if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk meninjau duplikat.',403);
+  return respond(res,200,await sheetDuplicates(body(req),duplicateActions[action]));
  }
  if(action==='sheet-add-row'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk menambah baris.',403);
@@ -245,7 +251,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
     .map(({value,label})=>({value,label,count:progressCounts.get(value)||0}))
     .sort((a,b)=>b.count-a.count);
   const statuses=[...new Set(rows.filter(r=>norm(r[name])&&norm(r[progress])).map(r=>String(r[progress]).trim()))].sort();
-  return respond(res,200,{columns,gid:sheetId,statuses,progressOptions,progressChart,dateColumns,clinicNameColumn:name,clinicNameLetter:col(name),progressColumn:progress,checkboxColumns:clinicCheckboxColumns(header),missingPksDate,total:found.length,page,size,
+  return respond(res,200,{columns,gid:sheetId,duplicateCount:findSheetDuplicates(rows,2,columns).total,statuses,progressOptions,progressChart,dateColumns,clinicNameColumn:name,clinicNameLetter:col(name),progressColumn:progress,checkboxColumns:clinicCheckboxColumns(header),missingPksDate,total:found.length,page,size,
    ...(metricData?{metricDetail:{expected:metricData.expected,options:metricData.options,matches:found.reduce((sum,item)=>sum+item.hits,0)}}:{}),
    source:sheetUrl(team,sheetId),
    rows:found.slice((page-1)*size,page*size).map(({cells,row})=>({
