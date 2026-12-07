@@ -159,7 +159,7 @@ function showModal(title,sub,form){modal.replaceChildren(div('modal-title',div('
 function submitForm(f,handler,label='Simpan'){let save=h('button',{type:'submit',class:'btn primary'},label);f.append(div('form-footer',btn('Batal',()=>modal.close()),save));f.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;try{await handler(formVals(f));modal.close();}catch(err){notify(err.message,true);}finally{save.disabled=false;}});return f;}
 const menu=[
  ['dashboard','Dashboard','◈'],['acquisition','Akuisisi Task','▤'],
- ['support','CS Task','☑'],['notes','Personal Notes','✎'],['sync','Sync Center','↻'],['whatsapp','WhatsApp Web','↗']
+ ['support','CS Task','☑'],['notes','Personal Notes','✎'],['sync','Sync Center','↻'],['whatsapp','Inbox Qontak','↗']
 ];
 const acquisitionPages=[['clinics','Data Klinik'],['pks','Monitoring PKS'],['pks-automation','Buat PKS']];
 let folderItems=[],foldersLoaded=false;
@@ -215,7 +215,7 @@ function paintMenu(){
  document.querySelector('#workspace-nav')?.replaceChildren(
    ...taskMenu().map(([id,label])=>{
      const active=activeMenu()===id;
-     const action=id==='whatsapp'?{href:'https://web.whatsapp.com/',target:'_blank',rel:'noopener noreferrer','aria-label':'WhatsApp Web, buka tab baru'}:
+     const action=id==='whatsapp'?{href:'https://chat.qontak.com/inbox-v2',target:'_blank',rel:'noopener noreferrer','aria-label':'Inbox Qontak, buka tab baru'}:
        {onclick:()=>['dashboard','notes','sync'].includes(id)?navigate(id):openTask(id)};
      return h(id==='whatsapp'?'a':'button',{class:'nav-btn'+(active?' active':''),'aria-current':active?'page':null,...action},
        h('span',{class:'nav-icon','aria-hidden':'true'},profile.icons[id]||defaultIcons[id]||'📁'),label);
