@@ -213,11 +213,10 @@ function paintMenu(){
  const label=taskMenu().find(([id])=>id===activeMenu())?.[1];
  if(crumb&&label)crumb.textContent=label;
  document.querySelector('#workspace-nav')?.replaceChildren(
-   ...taskMenu().map(([id,label])=>{
+   ...taskMenu().filter(([id])=>role==='admin'||id!=='whatsapp').map(([id,label])=>{
      const active=activeMenu()===id;
-     const action=id==='whatsapp'?{href:'https://chat.qontak.com/inbox-v2',target:'_blank',rel:'noopener noreferrer','aria-label':'Inbox Qontak, buka tab baru'}:
-       {onclick:()=>['dashboard','notes','sync'].includes(id)?navigate(id):openTask(id)};
-     return h(id==='whatsapp'?'a':'button',{class:'nav-btn'+(active?' active':''),'aria-current':active?'page':null,...action},
+     const action={onclick:()=>['dashboard','notes','sync','whatsapp'].includes(id)?navigate(id):openTask(id)};
+     return h('button',{class:'nav-btn'+(active?' active':''),'aria-current':active?'page':null,...action},
        h('span',{class:'nav-icon','aria-hidden':'true'},profile.icons[id]||defaultIcons[id]||'📁'),label);
    }),
    ...(role==='admin'?[
@@ -592,7 +591,7 @@ function openAcquisitionMetric(metric,period){
 function clickableKpi(card,action){
  return action?h('button',{class:'kpi-drill',type:'button',onclick:action},card):card;
 }
-const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','refund','pks-automation','spk-one-pp','presentation']);
+const workspaceViews=new Set(['dashboard','folders','linked-sheet','clinics','calendar-tasks','pks','rekap','calendar','notes','sync','refund','pks-automation','spk-one-pp','whatsapp','presentation']);
 function recordWorkspaceView(next){
  if((role!=='admin'&&guestScope!=='workspace')||!workspaceViews.has(next))return;
  const route={page:next,account:accountEmail};
@@ -619,7 +618,7 @@ function restoreWorkspaceView(state){
 window.addEventListener('popstate',event=>{
  if(role==='admin'||guestScope==='workspace')void restoreWorkspaceView(event.state);
 });
-async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(role==='guest'&&['pks-automation','spk-one-pp'].includes(next))return navigate('dashboard');if(next==='presentation'||(role==='guest'&&guestScope!=='workspace')){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'||guestScope==='workspace'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':data=await readLinkedSheet(sourceView);break;case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'refund':{if(role==='guest'){data=await api('guest-refund-history');break;}const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,refund:role==='guest'?renderGuestRefund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data).filter(item=>item!=null));if(menuPresentation){
+async function navigate(next,record=true){if(record)recordWorkspaceView(next);view=next;const seq=++requestId;if(role==='guest'&&['pks-automation','spk-one-pp','whatsapp'].includes(next))return navigate('dashboard');if(next==='presentation'||(role==='guest'&&guestScope!=='workspace')){menuPresentation=false;app.replaceChildren(div('presentation',loading()));try{const s=await api('presentation');if(seq===requestId){renderPresentation(s);animatePage(app.firstElementChild);}}catch(e){if(seq===requestId)app.replaceChildren(div('presentation',errorBox(e,()=>navigate('presentation')),btn('Kembali',()=>role==='admin'||guestScope==='workspace'?navigate('dashboard'):logout())));}return;}shell();const el=document.querySelector('#content');try{let data;switch(next){case'folders':data=await api('folders');if(seq===requestId){folderItems=data.items||[];foldersLoaded=true;paintMenu();}break;case'dashboard':{const [work,calendar,googleTasks]=await Promise.all([api('overview',pksPeriodDay?{periodDay:pksPeriodDay}:{}).catch(error=>({error})),api('calendar',{day:dashboardDates().from,to:dashboardDates().to}).catch(error=>({error})),api('calendar-tasks',{...dashboardDates(),completed:'1'}).catch(error=>({error}))]);data={...work,calendar,googleTasks};break;}case'linked-sheet':data=await readLinkedSheet(sourceView);break;case'clinics':data=await readTable('clinics',{...clinicState,...filterParams('clinics')});break;case'pks':data=await api('pks');pksCache=data.rows;break;case'rekap':data=await api('rekap');break;case'calendar':{const {day,to}=calendarDates();const [events,tasks]=await Promise.all([api('calendar',{day,to}),api('calendar-tasks',{from:day,to}).catch(error=>({error}))]);data={...events,tasks};break;}case'calendar-tasks':data=await api('calendar-tasks',taskDates());break;case'notes':data=await api('notes').catch(error=>({error}));break;case'sync':data=await api('logs');break;case'whatsapp':data=await api('qontak-inbox');break;case'refund':{if(role==='guest'){data=await api('guest-refund-history');break;}const [status,storage]=await Promise.all([api('refund-status'),api('refund-history').catch(error=>({error}))]);data={...status,storage};break;}}if(seq!==requestId)return;const render={dashboard:renderDashboard,folders:renderFolders,'linked-sheet':renderSource,clinics:renderClinics,pks:renderPks,rekap:renderRekap,calendar:renderCalendar,'calendar-tasks':renderTaskRange,notes:renderNotes,sync:renderSync,whatsapp:renderQontakInbox,refund:role==='guest'?renderGuestRefund:renderRefund,'pks-automation':renderPksAutomation,'spk-one-pp':renderSpkOnePP}[next];el.replaceChildren(...(demo?[div('notice','PREVIEW LOKAL — DATA SINTETIS, READ-ONLY. Bukan data PrimaKu.')]:[]),...(acquisitionPages.some(([id])=>id===next)?[btn('← Akuisisi Task',()=>openTask('acquisition'),'small')]:[]),...render(data).filter(item=>item!=null));if(menuPresentation){
  const summary=menuPresentationSummary(next,data);
  if(summary)el.querySelector('.heading')?.after(summary);
  presentationRefresh=Date.now();
@@ -2713,6 +2712,49 @@ function newNote(existing){
    await navigate('notes');
  }));
 }
+function renderQontakInbox(data){
+ const external=link('Buka Qontak','https://chat.qontak.com/inbox-v2','btn');
+ if(!data.configured)return [heading('Inbox Qontak','',external),p('Admin perlu mengaktifkan akses OAuth dan API Chat Qontak untuk Workspace.')];
+ if(!data.connected)return [heading('Inbox Qontak','',external),
+   btn('Hubungkan Qontak',async()=>{
+     try{const result=await api('qontak-connect',{},true);location.assign(result.url);}
+     catch(error){notify(error.message,true);}
+   },'primary')];
+ const inbox=div('');
+ const chat=div('',p('Pilih percakapan untuk membaca pesan.'));
+ let roomRequest=0;
+ const nextPage=(page,loaded,reload)=>div('row',
+   btn('Sebelumnya',()=>reload(page-1),'small',{disabled:page===1}),
+   btn('Berikutnya',()=>reload(page+1),'small',{disabled:!loaded}));
+ const open=async(room,page=1)=>{
+   const current=++roomRequest;
+   chat.replaceChildren(loading());
+   try{
+     const result=await api('qontak-inbox',{room:room.id,page});
+     if(current!==roomRequest||!chat.isConnected)return;
+     if(!result.connected){await navigate('whatsapp');return;}
+     const messages=result.rows.map(message=>p(
+       [message.type,message.at,message.text||'Pesan nonteks'].filter(Boolean).join(' · ')));
+     chat.replaceChildren(panel(room.name||'Percakapan','',messages.length?messages:p('Belum ada pesan.'),
+       nextPage(page,messages.length,next=>open(room,next))));
+   }catch(error){if(current===roomRequest)chat.replaceChildren(errorBox(error,()=>open(room,page)));}
+ };
+ const showRooms=(rows,page=1)=>inbox.replaceChildren(panel('Percakapan','',
+   rows.length?rows.map(room=>div('',btn(room.name||'Percakapan',()=>open(room),'small'),p(room.text,'muted'))):p('Belum ada percakapan.'),
+   nextPage(page,rows.length,async next=>{
+     try{
+       const result=await api('qontak-inbox',{page:next});
+       if(!inbox.isConnected)return;
+       if(result.connected)showRooms(result.rows,next);
+       else await navigate('whatsapp');
+     }catch(error){notify(error.message,true);}
+   })));
+ showRooms(data.rows);
+ return [heading('Inbox Qontak','',external,btn('Putuskan koneksi',async()=>{
+   try{await api('qontak-disconnect',{},true);await navigate('whatsapp');}
+   catch(error){notify(error.message,true);}
+ },'small')),div('cols',inbox,chat)];
+}
 function renderSync(d){const range=getDates('sync');return [heading('Sync Center','Riwayat dan konflik sinkronisasi Google Apps Script',d.logSource?link('Buka Sync Log ↗',d.logSource,'btn'):null,d.conflictSource?link('Buka Sync Conflict ↗',d.conflictSource,'btn'):null),localDateControls('sync'),div('notice','Status di sini berasal dari log aktual. Jika belum ada log Apps Script sukses, jangan anggap sinkronisasi dua arah sudah aktif. Periksa Panduan di spreadsheet dan petunjuk pemasangan di ZIP.'),panel('Sync Log','Eksekusi terbaru (maks. 100)',localPivotButton('Sync Log',['Tanggal','Aktivitas','Status','Catatan'],()=>filterByDate(d.logs,range,row=>row[0])),table(['Tanggal','Aktivitas','Status','Catatan'],filterByDate(d.logs,range,row=>row[0]).map(r=>[String(r[0]??''),r[1]||'',badge(r[2]),r[3]||'']))),panel('Sync Conflict','Data ambigu atau perubahan bertabrakan tidak ditimpa otomatis.',localPivotButton('Sync Conflict',['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],()=>filterByDate(d.conflicts,range,row=>row[0])),table(['Tanggal','Klinik','Kolom','Awal','Tim','Personal','Resolusi'],filterByDate(d.conflicts,range,row=>row[0]).map(r=>r.slice(0,7).map(v=>String(v??''))))),panel('Sumber data','Buka spreadsheet untuk melakukan review.',div('links',link('Workspace personal ↗','https://docs.google.com/spreadsheets/d/1l_EiRmhEIGGXGk8qbMtMzfTyW9opSUi0zxKIB4Mm5Mg/edit','btn'),link('Spreadsheet tim ↗','https://docs.google.com/spreadsheets/d/1I3qwpHDPSmXOFkb4FnHmBvNiAr6pxcJzD-hZIjV5kis/edit','btn')))];}
 (async()=>{try{let fragment=new URLSearchParams(location.hash.slice(1));if(fragment.has('guest')){const token=fragment.get('guest');await api('guest-redeem',{token},true);history.replaceState({},'',location.pathname+location.search);}const s=await api('session');role=s.role;guestScope=s.scope||'';const refund=new URLSearchParams(location.search).get('refund');if(refund&&role==='admin'){
  const url=new URL(location.href);url.searchParams.delete('refund');history.replaceState(history.state,'',url);
@@ -2720,7 +2762,10 @@ function renderSync(d){const range=getDates('sync');return [heading('Sync Center
  }const spotify=new URLSearchParams(location.search).get('spotify');if(spotify&&role==='admin'){
  const url=new URL(location.href);url.searchParams.delete('spotify');history.replaceState(history.state,'',url);
  notify(spotify==='connected'?'Akun Spotify terhubung.':'Spotify belum terhubung. Coba hubungkan kembali.',spotify!=='connected');
- }accountEmail=s.email||'';demo=Boolean(s.demo);if(role==='admin'){void api('profile').then(data=>{profile=data;document.querySelector('#profile-control')?.replaceChildren(profileControl());paintMenu();}).catch(()=>{});void api('folders').then(data=>{folderItems=data.items||[];foldersLoaded=true;paintMenu();}).catch(()=>{});await (refund?navigate('refund'):history.state?.workspace?.account===accountEmail?restoreWorkspaceView(history.state):navigate('dashboard'));}else if(role==='guest'){
+ }const qontak=new URLSearchParams(location.search).get('qontak');if(qontak&&role==='admin'){
+ const url=new URL(location.href);url.searchParams.delete('qontak');history.replaceState(history.state,'',url);
+ notify(qontak==='connected'?'Qontak terhubung.':'Otorisasi Qontak belum berhasil.',qontak!=='connected');
+ }accountEmail=s.email||'';demo=Boolean(s.demo);if(role==='admin'){void api('profile').then(data=>{profile=data;document.querySelector('#profile-control')?.replaceChildren(profileControl());paintMenu();}).catch(()=>{});void api('folders').then(data=>{folderItems=data.items||[];foldersLoaded=true;paintMenu();}).catch(()=>{});await (qontak?navigate('whatsapp'):refund?navigate('refund'):history.state?.workspace?.account===accountEmail?restoreWorkspaceView(history.state):navigate('dashboard'));}else if(role==='guest'){
    if(guestScope==='workspace'){
      await api('folders').then(data=>{folderItems=data.items||[];foldersLoaded=true;}).catch(()=>{});
      await (history.state?.workspace?.account===accountEmail?restoreWorkspaceView(history.state):navigate('dashboard'));

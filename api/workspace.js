@@ -5,6 +5,7 @@ import {deliverRefund,refundDownload,refundMessage,finishRefundGmail,refundGmail
 import {acquisitionClinicMatcher,clinicCheckboxColumns,clinicColumn,clinicDateColumns,clinicSchema,pksDateHeading,teamClinicTab} from '../lib/acquisition-clinics.js';
 import {readAcquisitionPeriods} from '../lib/acquisition-periods.js';
 import {onePPReview,saveOnePPClinic} from '../lib/one-pp.js';
+import {qontakAuthorize,qontakConfigured,qontakExchange,qontakRead,qontakSession} from '../lib/qontak.js';
 import {spotifyStatus,startSpotify,finishSpotify,disconnectSpotify,searchSpotify} from '../lib/spotify.js';
 import {findSheetDuplicates} from '../lib/sheet-duplicates.js';
 import {appendSheetRow,sheetCellAction,sheetDuplicates} from '../lib/sheet-actions.js';
@@ -75,7 +76,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   return redirect(res,'/');
  }
  if(action==='guest-redeem'&&method==='POST'){requireOrigin(req);const t=verify(body(req).token,'guest-link');if(!t)throw fail('Link guest sudah tidak berlaku',403);const ttl=Math.max(1,Math.min(7200,t.exp-Math.floor(Date.now()/1000)));res.setHeader('Set-Cookie',cookie('mw_guest',sign({kind:'guest-session',scope:t.scope==='workspace'?'workspace':'presentation'},ttl),ttl));return respond(res,200,{ok:true});}
- if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0),...refundGmailLogout()]);return respond(res,200,{ok:true});}
+ if(action==='logout'&&method==='POST'){requireOrigin(req);res.setHeader('Set-Cookie',[cookie('mw_admin','',0),cookie('mw_guest','',0),cookie('mw_qontak','',0),cookie('mw_qontak_state','',0),...refundGmailLogout()]);return respond(res,200,{ok:true});}
  if(action==='presentation'&&method==='GET'){
   if(!['admin','guest'].includes(session(req).role))throw fail('Akses guest/admin diperlukan',403);
   const {summary,weekly,sentTotal,signedTotal}=await readTeamOverview();
@@ -90,6 +91,35 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }else requireAdmin(req);
  if(method==='POST')requireOrigin(req);
  const {email}=access;
+ if(action==='qontak-connect'&&method==='POST'){
+  if(!qontakConfigured())throw fail('Konfigurasi OAuth Qontak belum tersedia.',503);
+  const state=random();
+  res.setHeader('Set-Cookie',cookie('mw_qontak_state',sign({kind:'qontak-state',state,email},600),600));
+  return respond(res,200,{url:qontakAuthorize(state)});
+ }
+ if(action==='qontak-callback'&&method==='GET'){
+  const state=verify(cookies(req).mw_qontak_state,'qontak-state');
+  const clear=cookie('mw_qontak_state','',0);
+  res.setHeader('Set-Cookie',clear);
+  const {code}=req.query;
+  if(qontakConfigured()&&state?.email===email&&state.state===req.query.state&&typeof code==='string'&&code.length>0&&code.length<=2048){
+   try{
+    const grant=await qontakExchange(code,email);
+    res.setHeader('Set-Cookie',[clear,cookie('mw_qontak',grant.value,grant.seconds)]);
+    return redirect(res,cfg().url+'/?qontak=connected');
+   }catch{}
+  }
+  return redirect(res,cfg().url+'/?qontak=failed');
+ }
+ if(action==='qontak-disconnect'&&method==='POST'){
+  res.setHeader('Set-Cookie',cookie('mw_qontak','',0));
+  return respond(res,200,{ok:true});
+ }
+ if(action==='qontak-inbox'&&method==='GET'){
+  const configured=qontakConfigured();
+  const token=configured&&qontakSession(req,email);
+  return respond(res,200,token?await qontakRead(token,req.query.room,req.query.page):{configured,connected:false});
+ }
  if(action==='guest-refund-history'&&method==='GET')return respond(res,200,{rows:await guestRefundHistory()});
  if(action==='spk-one-pp-create'&&method==='POST'){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk membuat SPK One PP.',403);

@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-07 15:18 WIB — Menambahkan halaman Inbox Qontak di PWA dan alur otorisasi Mekari untuk membaca percakapan setelah akses API dikonfigurasi.
 - 2026-12-07 15:12 WIB — Mengganti shortcut WhatsApp Web dengan tautan langsung ke Inbox Qontak.
 - 2026-12-07 13:12 WIB — Menambahkan instalasi PrimaKu Workspace sebagai PWA dan halaman offline tanpa menyimpan data workspace di cache.
 - 2026-12-07 10:49 WIB — Menampilkan duplikat di Data Klinik dan tab spreadsheet yang ditautkan, dengan pilihan kolom pembanding dan pratinjau penggabungan baris.
