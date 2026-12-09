@@ -781,30 +781,41 @@ function sheetDuplicateNotice(target,columns,count,refresh){
            const options=rows.map(row=>({value:String(row),label:'Baris '+row}));
            const keep=select('keep',options,String(rows[0]));
            const merge=select('merge',options,String(rows[1]));
+           const feedback=h('div',{role:'status'});
+           const previewButton=btn('Pratinjau penggabungan',async()=>{
+             const pair={...target,selection,keep:Number(keep.value),merge:Number(merge.value)};
+             if(pair.keep===pair.merge){
+               feedback.replaceChildren(p('Pilih dua baris yang berbeda.','muted'));
+               return;
+             }
+             previewButton.disabled=keep.disabled=merge.disabled=true;
+             feedback.replaceChildren(p('Memuat pratinjau…','muted'));
+             try{
+               const preview=await api('sheet-merge-preview',pair,true);
+               if(!modal.open||!results.isConnected||revision!==request)return;
+               const form=h('form',{},...preview.changes.map(change=>change.conflict?
+                 field(change.label,select(String(change.column),[
+                   {value:'',label:'Pilih nilai'},
+                   {value:'keep',label:'Baris '+preview.keep+' · '+change.keep},
+                   {value:'merge',label:'Baris '+preview.merge+' · '+change.merge}
+                 ],''),true):p(change.label+' akan diisi dengan '+change.merge)),
+                 preview.changes.length?null:p('Baris yang dipertahankan sudah memuat semua nilai yang dipilih.'),
+                 btn('Kembali ke daftar',open,'small'));
+               showModal('Gabungkan baris '+preview.keep+' dan '+preview.merge,
+                 'Nilai disimpan di baris '+preview.keep+'. Isi baris '+preview.merge+' akan dikosongkan di Google Sheets.',
+                 submitForm(form,async values=>{
+                   await api('sheet-merge',{...pair,stamp:preview.stamp,choices:values},true);
+                   notify('Baris duplikat berhasil digabungkan.');
+                   await refresh();
+                 },'Gabungkan dan kosongkan baris sumber'));
+             }catch(error){
+               feedback.replaceChildren(div('notice error',error.message));
+             }finally{
+               previewButton.disabled=keep.disabled=merge.disabled=false;
+             }
+           },'small');
            return panel(label,number(rows.length)+' baris cocok',
-             div('form-grid',field('Pertahankan',keep),field('Gabungkan dari',merge)),
-             btn('Pratinjau penggabungan',async()=>{
-               const pair={...target,selection,keep:Number(keep.value),merge:Number(merge.value)};
-               try{
-                 const preview=await api('sheet-merge-preview',pair,true);
-                 if(!modal.open||!results.isConnected||revision!==request)return;
-                 const form=h('form',{},...preview.changes.map(change=>change.conflict?
-                   field(change.label,select(String(change.column),[
-                     {value:'',label:'Pilih nilai'},
-                     {value:'keep',label:'Baris '+preview.keep+' · '+change.keep},
-                     {value:'merge',label:'Baris '+preview.merge+' · '+change.merge}
-                   ],''),true):p(change.label+' akan diisi dengan '+change.merge)),
-                   preview.changes.length?null:p('Baris yang dipertahankan sudah memuat semua nilai yang dipilih.'),
-                   btn('Kembali ke daftar',open,'small'));
-                 showModal('Gabungkan baris '+preview.keep+' dan '+preview.merge,
-                   'Nilai disimpan di baris '+preview.keep+'. Isi baris '+preview.merge+' akan dikosongkan di Google Sheets.',
-                   submitForm(form,async values=>{
-                     await api('sheet-merge',{...pair,stamp:preview.stamp,choices:values},true);
-                     notify('Baris duplikat berhasil digabungkan.');
-                     await refresh();
-                   },'Gabungkan dan kosongkan baris sumber'));
-               }catch(error){notify(error.message,true);}
-             },'small'));
+             div('form-grid',field('Pertahankan',keep),field('Gabungkan dari',merge)),previewButton,feedback);
          }),
          data.total>data.size?div('row',
            btn('Sebelumnya',()=>list(data.page-1),'small',{disabled:data.page===1}),

@@ -57,3 +57,38 @@ test('clinic merge checks a fresh preview and saves typed values and clears the 
   pair[1][2]={userEnteredValue:{formulaValue:'=1'}};
   await assert.rejects(sheetDuplicates(entry,'preview'),/mengandung formula/);
 });
+
+test('new linked tabs use the selected tab, frozen headers and escaped row ranges for preview',async t=>{
+  process.env.PERSONAL_SHEET_ID='personal-fixture';
+  t.after(()=>{delete process.env.PERSONAL_SHEET_ID;});
+  const title="Klinik O'Neil & Mitra";
+  const header=['Area','','ClinicCode','Status'];
+  const data=Array.from({length:21},()=>[]);
+  data[1]=['Bogor','','ABC',''];
+  data[20]=['Bogor','','ABC','Aktif'];
+  const cell=value=>value?{formattedValue:value,userEnteredValue:{stringValue:value}}:{};
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(options?.method??'GET','GET','preview is read-only');
+    const addr=new URL(url);
+    const path=decodeURIComponent(addr.pathname);
+    if(path.endsWith('/personal-fixture'))return Response.json({sheets:[{properties:{title:'Workspace Folders'}}]});
+    if(path.includes('/personal-fixture/values/')){
+      return Response.json({values:[['new-link','root','link','File baru','https://docs.google.com/spreadsheets/d/new-sheet/edit']]});
+    }
+    if(path.endsWith('!A1:D10'))return Response.json({values:[['Laporan'],[],header]});
+    if(path.endsWith('!A4:D50'))return Response.json({values:data});
+    if(addr.searchParams.has('ranges')){
+      assert.deepEqual(addr.searchParams.getAll('ranges'),["'Klinik O''Neil & Mitra'!A24:D24","'Klinik O''Neil & Mitra'!A5:D5"]);
+      return Response.json({sheets:[{data:[{startRow:4,rowData:[{values:data[1].map(cell)}]},
+        {startRow:23,rowData:[{values:data[20].map(cell)}]}]}]});
+    }
+    return Response.json({sheets:[{properties:{title:'Tab lain',sheetId:1,gridProperties:{rowCount:50,columnCount:4}}},
+      {properties:{title,sheetId:23,gridProperties:{rowCount:50,columnCount:4,frozenRowCount:3}}}]});
+  });
+  const target={source:'new-link',gid:'23'};
+  const list=await sheetDuplicates(target,'list');
+  assert.deepEqual(list.groups,[{label:'ABC',rows:[5,24]}]);
+  const preview=await sheetDuplicates({...target,keep:24,merge:5},'preview');
+  assert.equal(preview.keep,24);
+  assert.deepEqual(preview.changes,[]);
+});

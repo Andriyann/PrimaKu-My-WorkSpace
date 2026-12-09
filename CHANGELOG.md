@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 09:49 WIB — Menguji pratinjau duplikat pada tab spreadsheet baru dan menampilkan kendala langsung pada pasangan baris.
 - 2026-12-09 09:35 WIB — Memperbaiki permintaan Google Sheets yang memicu error 400 saat membuka pratinjau penggabungan duplikat.
 - 2026-12-09 09:29 WIB — Menambahkan pratinjau dan penggabungan validasi klinik ke baris One PP yang sudah ada berdasarkan ClinicCode.
 - 2026-12-07 15:18 WIB — Menambahkan halaman Inbox Qontak di PWA dan alur otorisasi Mekari untuk membaca percakapan setelah akses API dikonfigurasi.
