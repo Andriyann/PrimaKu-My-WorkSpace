@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 11:41 WIB — Mengurangi permintaan Sheets yang bertumpuk dan menambahkan percobaan ulang otomatis saat pembacaan terkena batas kuota.
 - 2026-12-09 09:58 WIB — Memberi judul dan panel tersendiri pada daftar klinik yang perlu validasi One PP.
 - 2026-12-09 09:56 WIB — Mengizinkan konfirmasi One PP tanpa ClinicCode atau AE dan menampilkan daftar tindak lanjut inject.
 - 2026-12-09 09:49 WIB — Menguji pratinjau duplikat pada tab spreadsheet baru dan menampilkan kendala langsung pada pasangan baris.

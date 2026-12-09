@@ -1370,7 +1370,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
  const review=activeReview||(item.id==='one-pp'?onePPReviewNotice(()=>navigate('linked-sheet',false)):null);
  const route=sourceView;
  let searchTimer,searchRevision=0;
- function scheduleSearch(delay=300){
+ function scheduleSearch(delay=550){
    clearTimeout(searchTimer);
    const revision=++searchRevision;
    const nextQuery=search.value.trim();
