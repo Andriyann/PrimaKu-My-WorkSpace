@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 09:29 WIB — Menambahkan pratinjau dan penggabungan validasi klinik ke baris One PP yang sudah ada berdasarkan ClinicCode.
 - 2026-12-07 15:18 WIB — Menambahkan halaman Inbox Qontak di PWA dan alur otorisasi Mekari untuk membaca percakapan setelah akses API dikonfigurasi.
 - 2026-12-07 15:12 WIB — Mengganti shortcut WhatsApp Web dengan tautan langsung ke Inbox Qontak.
 - 2026-12-07 13:12 WIB — Menambahkan instalasi PrimaKu Workspace sebagai PWA dan halaman offline tanpa menyimpan data workspace di cache.

@@ -932,12 +932,49 @@ function reviewOnePPClinic(clinic,refresh){
    field('Giveaway',select('giveaway',[{value:'',label:'Belum ditentukan'},'Yes','No'])),
    field('Join One Price',h('input',{class:'input',value:'Yes',readonly:''})),
    field('Catatan',textArea('note')));
- showModal(clinic.name,'Periksa data sebelum memasukkannya ke Konfirmasi List One Price.',
-   submitForm(form,async fields=>{
-     await api('one-pp-review',{...fields,row:clinic.row,key:clinic.key},true);
-     notify('Klinik tersimpan di Konfirmasi List One Price.');
+ const preview=div('');
+ const save=h('button',{type:'submit',class:'btn primary'},'Periksa & simpan');
+ form.append(preview,div('form-footer',btn('Batal',()=>modal.close()),save));
+ let snapshot;
+ form.addEventListener('input',()=>{
+   snapshot=undefined;
+   preview.replaceChildren();
+   save.textContent='Periksa & simpan';
+ });
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   save.disabled=true;
+   const fields={...formVals(form),row:clinic.row,key:clinic.key};
+   const inputs=[...form.querySelectorAll('input,select,textarea')];
+   inputs.forEach(control=>control.disabled=true);
+   try{
+     let result;
+     if(snapshot){
+       result=await api('one-pp-review',{...fields,mode:'merge',snapshot},true);
+     }else{
+       const match=await api('one-pp-review',{...fields,mode:'preview'},true);
+       if(match.duplicate){
+         snapshot=match.snapshot;
+         preview.replaceChildren(div('notice',h('strong',{},match.name+' · '+match.code),
+           p('Pastikan kliniknya sama. Penggabungan hanya mengisi kolom One PP yang kosong.'),
+           table(['Kolom','One PP saat ini','Dari validasi','Hasil'],match.fields.map(field=>[
+             field.label,field.existing,field.incoming,field.fill?field.incoming:field.existing
+           ]))));
+         save.textContent='Gabungkan ke baris yang ada';
+         return;
+       }
+       result=await api('one-pp-review',fields,true);
+     }
+     if(form.isConnected)modal.close();
+     notify(result.merged?'Klinik digabungkan ke baris One PP yang sudah ada.':'Klinik tersimpan di Konfirmasi List One Price.');
      await refresh();
-   },'Simpan ke One PP'));
+   }catch(error){
+     snapshot=undefined;
+     preview.replaceChildren(div('notice error',error.message));
+     save.textContent='Periksa & simpan';
+   }finally{save.disabled=false;inputs.forEach(control=>control.disabled=false);}
+ });
+ showModal(clinic.name,'Periksa data sebelum menyimpannya ke Konfirmasi List One Price.',form);
 }
 function onePPReviewNotice(refreshTable){
  const holder=div('');
