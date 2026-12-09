@@ -988,7 +988,7 @@ function reviewOnePPClinic(clinic,refresh){
  showModal(clinic.name,'Periksa data sebelum menyimpannya ke Konfirmasi List One Price.',form);
 }
 function onePPReviewNotice(refreshTable){
- const holder=div('');
+ const holder=div('one-pp-review-panels');
  const details=h('details',{class:'notice'});
  const content=div('');
  const search=input('onePPQuery','Cari klinik yang perlu divalidasi');
@@ -1024,8 +1024,9 @@ function onePPReviewNotice(refreshTable){
          followUp[key].length?h('ul',{},followUp[key].map(clinic=>h('li',{},
            link(clinic.name,source+'&range=A'+clinic.row),clinic.code?' · '+clinic.code:''))):
            p('Tidak ada klinik dengan status ini.','muted')))):null;
-     holder.replaceChildren(...[candidates.length?details:div('notice success',
-       '✓ Seluruh klinik yang tercentang 1PP sudah tercatat di daftar One PP.'),statusPanel].filter(Boolean));
+     const validationPanel=panel('Validasi One PP','Klinik yang tercentang 1PP di Data Klinik dan masih perlu dicatat di daftar One PP.',
+       candidates.length?details:div('notice success','✓ Seluruh klinik yang tercentang 1PP sudah tercatat di daftar One PP.'));
+     holder.replaceChildren(...[validationPanel,statusPanel].filter(Boolean));
    }catch(e){holder.replaceChildren(errorBox(e,refresh));}
  };
  if(!demo)void refresh();

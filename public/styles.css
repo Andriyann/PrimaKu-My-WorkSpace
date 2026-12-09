@@ -263,3 +263,5 @@ button.vertical-bar:hover { background: var(--bg); }
 .sheet-tab-picker label { color: var(--ink); font-size: .85rem; font-weight: 700; cursor: pointer; }
 .sheet-tab-picker label span { color: var(--accent); font-size: 1.1rem; }
 .sheet-tab-picker select { max-width: min(100%, 24rem); }
+
+.one-pp-review-panels { display: grid; gap: 16px; }
