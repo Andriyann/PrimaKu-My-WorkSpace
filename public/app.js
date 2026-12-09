@@ -808,7 +808,22 @@ function sheetDuplicateNotice(target,columns,count,refresh,initialQuery=''){
                    {value:'merge',label:'Baris '+preview.merge+' · '+change.merge}
                  ],''),true):p(change.label+' akan diisi dengan '+change.merge)),
                  preview.changes.length?null:p('Baris yang dipertahankan sudah memuat semua nilai yang dipilih.'),
-                 btn('Kembali ke daftar',open,'small'));
+                 div('row',btn('Kembali ke daftar',open,'small'),
+                   btn('Hapus baris '+preview.merge,()=>{
+                     const confirm=input('confirmRow','Ketik '+preview.merge,'','text');
+                     confirm.required=true;
+                     confirm.inputMode='numeric';
+                     confirm.setAttribute('aria-label','Nomor baris yang dihapus');
+                     showModal('Hapus baris '+preview.merge+' dari Google Sheets?',
+                       label+' · Baris '+preview.keep+' dipertahankan.',
+                       submitForm(h('form',{},p('Seluruh isi baris '+preview.merge+' akan dihapus dan baris di bawahnya bergeser.'),
+                         field('Ketik nomor baris untuk konfirmasi',confirm)),async values=>{
+                           if(values.confirmRow.trim()!==String(preview.merge))throw Error('Nomor konfirmasi harus '+preview.merge+'.');
+                           await api('sheet-duplicate-delete',{...pair,stamp:preview.stamp,confirmRow:preview.merge},true);
+                           notify('Baris '+preview.merge+' dihapus dari Google Sheets.');
+                           await refresh();
+                         },'Hapus baris '+preview.merge));
+                   },'small')));
                showModal('Gabungkan baris '+preview.keep+' dan '+preview.merge,
                  partial?'Salin nilai yang dipilih ke baris '+preview.keep+'. Baris sumber '+preview.merge+' tetap utuh.':
                    'Nilai disimpan di baris '+preview.keep+'. Isi baris '+preview.merge+' akan dikosongkan di Google Sheets.',

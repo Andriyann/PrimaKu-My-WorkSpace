@@ -151,7 +151,7 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
   disconnectSpotify(res);
   return respond(res,200,{ok:true});
  }
- const duplicateActions={'sheet-duplicates':'list','sheet-merge-preview':'preview','sheet-merge':'merge'};
+ const duplicateActions={'sheet-duplicates':'list','sheet-merge-preview':'preview','sheet-merge':'merge','sheet-duplicate-delete':'delete'};
  if(method==='POST'&&Object.hasOwn(duplicateActions,action)){
   if(email!==ADMIN_EMAIL)throw fail('Masuk dengan akun kerja PrimaKu untuk meninjau duplikat.',403);
   return respond(res,200,await sheetDuplicates(body(req),duplicateActions[action]));

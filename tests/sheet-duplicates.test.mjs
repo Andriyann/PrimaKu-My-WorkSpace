@@ -60,6 +60,11 @@ test('clinic merge checks a fresh preview and saves typed values and clears the 
   const partial=await sheetDuplicates({...entry,stamp:protectedPreview.stamp,choices:{1:'merge'}},'merge');
   assert.equal(partial.sourcePreserved,true);
   assert.deepEqual(writes[1].requests.map(request=>request.updateCells.start.rowIndex),[1,1]);
+  await assert.rejects(sheetDuplicates({...entry,stamp:first.stamp,confirmRow:3},'delete'),/struktur baris berubah/);
+  await assert.rejects(sheetDuplicates({...entry,stamp:protectedPreview.stamp,confirmRow:2},'delete'),/Konfirmasi nomor baris/);
+  assert.equal(writes.length,2);
+  await sheetDuplicates({...entry,stamp:protectedPreview.stamp,confirmRow:3},'delete');
+  assert.deepEqual(writes[2].requests,[{deleteDimension:{range:{sheetId:9,dimension:'ROWS',startIndex:2,endIndex:3}}}]);
 });
 
 test('new linked tabs use the selected tab, frozen headers and escaped row ranges for preview',async t=>{
