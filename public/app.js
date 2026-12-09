@@ -410,6 +410,7 @@ function remindOnce(key,title,message){
    const recent=Object.entries(shown).filter(([,time])=>now-time<86400000);
    try{localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries([...recent,[key,now]])));}catch{}
  }
+ return delivered;
 }
 function desktopReminderControl(){
  if(typeof Notification==='undefined')return p('Notifikasi desktop tidak tersedia di browser ini.','muted');
@@ -426,6 +427,69 @@ function desktopReminderControl(){
    }catch(error){notify(error.message,true);}
  },'small');
 }
+let reminderAudio;
+async function playReminderSound(){
+ const Audio=window.AudioContext||window.webkitAudioContext;
+ if(!Audio)throw new Error('Browser ini belum mendukung suara pengingat.');
+ reminderAudio??=new Audio();
+ await reminderAudio.resume();
+ const at=reminderAudio.currentTime;
+ for(const [offset,frequency] of [[0,660],[0.13,880]]){
+   const note=reminderAudio.createOscillator();
+   const volume=reminderAudio.createGain();
+   note.frequency.value=frequency;
+   note.connect(volume).connect(reminderAudio.destination);
+   volume.gain.setValueAtTime(0.13,at+offset);
+   volume.gain.exponentialRampToValueAtTime(0.001,at+offset+0.18);
+   note.start(at+offset);
+   note.stop(at+offset+0.18);
+ }
+}
+async function removeTaskPush(){
+ const registration=await navigator.serviceWorker?.getRegistration();
+ const subscription=await registration?.pushManager?.getSubscription();
+ if(subscription){
+   await subscription.unsubscribe();
+   await api('task-push',{endpoint:subscription.endpoint,enabled:false},true).catch(()=>{});
+ }
+ localStorage.removeItem(reminderKey('task-push'));
+}
+function taskPushControl(){
+ if(!('PushManager' in window)||!navigator.serviceWorker||typeof Notification==='undefined')return null;
+ const enabled=localStorage.getItem(reminderKey('task-push'))==='yes';
+ return btn(enabled?'Matikan push task':'Aktifkan push task',async event=>{
+   const button=event.currentTarget;
+   button.disabled=true;
+   try{
+     if(enabled){
+       await removeTaskPush();
+       notify('Push task dimatikan pada perangkat ini.');
+     }else{
+       if(await Notification.requestPermission()!=='granted')throw new Error('Izinkan notifikasi di pengaturan browser.');
+       const {publicKey}=await api('task-push');
+       if(!publicKey)throw new Error('Push terjadwal belum aktif di server. Gunakan notifikasi desktop saat Workspace terbuka.');
+       const registration=await navigator.serviceWorker.getRegistration();
+       if(!registration?.active)throw new Error('Muat ulang Workspace untuk menyiapkan push.');
+       const previous=await registration.pushManager.getSubscription();
+       const key=Uint8Array.from(atob(publicKey.replace(/-/g,'+').replace(/_/g,'/')),char=>char.charCodeAt(0));
+       const previousKey=previous?.options.applicationServerKey;
+       const matches=previousKey&&new Uint8Array(previousKey).every((byte,index)=>byte===key[index]);
+       if(previous&&!matches)await removeTaskPush();
+       const subscription=matches?previous:await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+       try{
+         await api('task-push',{endpoint:subscription.endpoint,enabled:true},true);
+       }catch(error){
+         await subscription.unsubscribe().catch(()=>{});
+         throw error;
+       }
+       localStorage.setItem(reminderKey('task-push'),'yes');
+       notify('Push task aktif pada perangkat ini.');
+     }
+     paintReminders();
+   }catch(error){notify(error.message,true);}
+   finally{button.disabled=false;}
+ },'small');
+}
 function paintReminders(){
  const {meetings,tasks,errors,loaded}=reminderState;
  const button=document.querySelector('#workspace-reminders');
@@ -434,7 +498,8 @@ function paintReminders(){
  if(!reminderBody?.isConnected)return;
  const time=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
  const taskLabel=task=>!task.due?'Tanpa tanggal':task.due<today()?'Lewat tanggal · '+dateText(task.due):'Hari ini';
- reminderBody.replaceChildren(...[desktopReminderControl(),
+ reminderBody.replaceChildren(...[div('toolbar',desktopReminderControl(),taskPushControl(),btn('Uji suara',()=>playReminderSound().catch(error=>notify(error.message,true)),'small')),
+   p('Pengingat task pukul 09.00 dan 17.00 WIB. Suara push mengikuti pengaturan perangkat.','muted'),
    ...errors.map(message=>p(message,'muted')),
    !loaded?loading():null,
    loaded?panel('Agenda dalam 10 menit',null,meetings.length?div('list',meetings.map(event=>div('list-item',
@@ -479,7 +544,12 @@ function refreshReminders(){
    }
    if(tasks.status==='fulfilled'){
      reminderState.tasks=tasks.value.rows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
-     if(reminderState.tasks.length&&!reminderState.meetings.length)remindOnce('pending-tasks:'+day,'Task belum selesai',number(reminderState.tasks.length)+' task perlu dicek');
+     const hour=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',hourCycle:'h23'}).format(now);
+     const pushEnabled=typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem(reminderKey('task-push'))==='yes';
+     if(reminderState.tasks.length&&!pushEnabled&&['09','17'].includes(hour)){
+       const shown=remindOnce('pending-tasks:'+day+':'+hour,'Task belum selesai',number(reminderState.tasks.length)+' task perlu dicek');
+       if(shown&&!document.hidden&&reminderAudio?.state==='running')void playReminderSound().catch(()=>{});
+     }
    }else{
      reminderState.tasks=[];
      reminderState.errors.push('Google Tasks belum bisa diperiksa.');
@@ -496,7 +566,7 @@ function shell(){app.replaceChildren(div('shell'+(menuPresentation?' menu-presen
  reminderAccess()&&!menuPresentation?btn('🔔 Notifikasi',showReminders,'small',{id:'workspace-reminders'}):null,
  menuPresentation||role!=='admin'?null:btn('Guest link',guestLink,'small'),
  h('div',{id:'profile-control'},menuPresentation||role!=='admin'?null:profileControl()),menuPresentation?null:btn('Keluar',logout,'small ghost'))),menuPresentation?null:h('div',{id:'after-hours',class:'notice after-hours print-ignore',role:'status',hidden:true}),h('section',{class:'content',id:'content'},loading()))));paintMenu();updateAfterHours();paintReminders();if(!reminderState.loaded)void refreshReminders();}
-async function logout(){try{await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
+async function logout(){try{if(reminderAccess())await removeTaskPush().catch(()=>{});await api('logout',{},true);location.href='/';}catch(e){notify(e.message,true);}}
 function guestLink(){
  const options=[{value:'presentation',label:'Ringkasan anonim · Mode meeting'}];
  if(canEditSheets())options.unshift({value:'workspace',label:'Workspace · Semua menu baca saja'});

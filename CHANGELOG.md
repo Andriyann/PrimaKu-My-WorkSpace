@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 14:58 WIB — Menambahkan pengingat task pukul 09.00 dan 17.00 WIB, uji suara, dan dukungan Web Push per perangkat.
 - 2026-12-09 13:57 WIB — Menyesuaikan form validasi One PP dengan kolom sheet dan mewajibkan konfirmasi ikut serta status inject.
 - 2026-12-09 13:48 WIB — Menambahkan penghapusan baris duplikat yang dipilih dengan konfirmasi nomor dan pengecekan ulang data.
 - 2026-12-09 13:43 WIB — Membuka pratinjau duplikat untuk baris bersel khusus dan mengizinkan salin nilai yang aman sambil menjaga baris sumber.

@@ -1,3 +1,4 @@
+import {runTaskPush,saveTaskPush,taskPushPublicKey} from '../lib/task-push.js';
 import {createSpkOnePP} from '../lib/spk-one-pp.js';
 import {createPks} from '../lib/pks-document.js';
 import {guestRefundHistory,refundHistory} from '../lib/refund-history.js';
@@ -51,6 +52,7 @@ const sheetUrl=(id,gid)=>'https://docs.google.com/spreadsheets/d/'+encodeURIComp
 
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store, private');res.setHeader('X-Content-Type-Options','nosniff');const action=String(req.query?.action||'session');try{
  const method=req.method;
+ if(action==='task-push-cron'&&method==='GET')return respond(res,200,await runTaskPush(req.headers.authorization));
  if(action==='session'&&method==='GET')return respond(res,200,session(req));
  if(action==='login'&&method==='GET'){
   const c=cfg();
@@ -91,6 +93,15 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  }else requireAdmin(req);
  if(method==='POST')requireOrigin(req);
  const {email}=access;
+ if(action==='task-push'&&email===ADMIN_EMAIL){
+  if(method==='GET')return respond(res,200,{publicKey:taskPushPublicKey()});
+  if(method==='POST'){
+   const {endpoint,enabled}=body(req);
+   if(typeof enabled!=='boolean')throw fail('Status pengingat tidak valid.');
+   await saveTaskPush(endpoint,enabled);
+   return respond(res,200,{ok:true});
+  }
+ }
  if(action==='qontak-connect'&&method==='POST'){
   if(!qontakConfigured())throw fail('Konfigurasi OAuth Qontak belum tersedia.',503);
   const state=random();
