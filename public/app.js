@@ -963,14 +963,22 @@ function sheetRowActions(target,row,cells,columns,refresh){
 function reviewOnePPClinic(clinic,refresh){
  const code=input('code','Isi jika akun klinik sudah dibuat');
  code.maxLength=80;
+ const name=h('input',{class:'input',value:clinic.name,readonly:'',required:true});
+ const join=select('join',[{value:'',label:'Pilih konfirmasi'},'Yes','No']);
+ const injection=select('injection',[{value:'',label:'Pilih status inject'},'Sudah','Belum']);
+ join.required=injection.required=true;
+ const missingCode=p('Belum punya ClinicCode · akan masuk daftar tindak lanjut.','muted');
+ code.addEventListener('input',()=>{missingCode.hidden=Boolean(code.value.trim().replace(/^[-–—]+$/,''));});
  const form=h('form',{},
    p(clinic.address||'Alamat belum tercatat di Data Klinik.','muted'),
-   field('ClinicCode (opsional)',code),
+   field('Nama klinik (StoreName) · Wajib',name),
+   field('ClinicCode (opsional)',code),missingCode,
+   field('Join One Price · Wajib',join),
+   field('Sudah di-inject? · Wajib',injection),
    field('AE (opsional)',input('ae','',clinic.ae)),
-   p('Konfirmasi boleh dicatat sebelum akun dibuat. Inject dilakukan setelah akun aktif dan ClinicCode tersedia.','muted'),
+   field('Wilayah (opsional)',input('region','',clinic.region)),
    field('No HP',input('phone','',clinic.phone,'tel')),
    field('Giveaway',select('giveaway',[{value:'',label:'Belum ditentukan'},'Yes','No'])),
-   field('Join One Price',h('input',{class:'input',value:'Yes',readonly:''})),
    field('Catatan',textArea('note')));
  const preview=div('');
  const save=h('button',{type:'submit',class:'btn primary'},'Periksa & simpan');
