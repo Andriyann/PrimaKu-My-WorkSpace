@@ -92,3 +92,18 @@ test('new linked tabs use the selected tab, frozen headers and escaped row range
   assert.equal(preview.keep,24);
   assert.deepEqual(preview.changes,[]);
 });
+
+test('duplicate search finds normalized Bidan names and Jakarta domisili before paging',()=>{
+  const cols=['Nama Faskes','Domisili','No Telpon'];
+  const rows=[
+    ...Array.from({length:42},(_,i)=>['Klinik '+Math.floor(i/2),'Bogor','']),
+    ['Bidan Nadya Fandini Gaos','Kota Adm. Jakarta Barat','0811'],
+    ['PMB Bidan Nadya Fandini Gaos','Jakarta Barat','0822'],
+    ['Bidan Nadya Fandini Gaos','Jakarta Timur','0833']
+  ];
+  const expected=[{label:'Bidan Nadya Fandini Gaos / Kota Adm. Jakarta Barat',rows:[44,45],possible:true}];
+  for(const query of ['gaos','Baris 45','0822']){
+    assert.deepEqual(findSheetDuplicates(rows,2,cols,'auto',1,query).groups,expected);
+  }
+  assert.equal(findSheetDuplicates(rows,2,cols,'exact',1,'gaos').total,0);
+});

@@ -752,12 +752,13 @@ function showSource(item,page=1,gid,q='',participation=''){
 }
 const canEditSheets=()=>role==='admin'&&!demo&&!menuPresentation&&accountEmail==='andrian.wicaksono@primaku.com';
 const sheetDuplicateKeys=new Map();
-function sheetDuplicateNotice(target,columns,count,refresh){
+function sheetDuplicateNotice(target,columns,count,refresh,initialQuery=''){
  if(!columns.length)return null;
  const id=JSON.stringify(target);
  const selection=sheetDuplicateKeys.get(id)||'auto';
  const notice=div('row',p(count?number(count)+' kelompok duplikat terdeteksi.':'Tidak ada duplikat pada pemeriksaan otomatis.','muted'));
  if(!canEditSheets())return notice;
+ let query=initialQuery;
  const open=()=>{
    const choices=select('duplicates-key',[
      {value:'auto',label:'Otomatis'},
@@ -765,19 +766,23 @@ function sheetDuplicateNotice(target,columns,count,refresh){
      ...columns.map((label,i)=>({value:String(i),label:label+' · kolom '+(i+1)}))
    ],sheetDuplicateKeys.get(id)||'auto');
    const results=div('');
+   const search=input('duplicate-search','Cari nama klinik, ClinicCode, atau nomor baris',query,'search');
+   search.setAttribute('aria-label','Cari kelompok duplikat');
+   search.maxLength=150;
+   const searchForm=h('form',{class:'toolbar'},div('search',search),h('button',{type:'submit',class:'btn primary'},'Cari'));
    let request=0;
    const list=async(page=1)=>{
      const revision=++request;
      results.replaceChildren(loading());
      const selection=choices.value;
      try{
-       const data=await api('sheet-duplicates',{...target,selection,page},true);
+       const data=await api('sheet-duplicates',{...target,selection,page,q:query},true);
        if(revision!==request)return;
        sheetDuplicateKeys.set(id,selection);
-       notice.firstChild.textContent=data.total?number(data.total)+' kelompok duplikat terdeteksi.':'Tidak ada duplikat pada pemeriksaan ini.';
+       if(!query)notice.firstChild.textContent=data.total?number(data.total)+' kelompok duplikat terdeteksi.':'Tidak ada duplikat pada pemeriksaan ini.';
        const key=data.key.map(i=>data.columns[i]).join(' + ')||'semua kolom';
        results.replaceChildren(p(number(data.total)+' kelompok ditemukan berdasarkan '+key+'.','muted'),
-         ...data.groups.map(({label,rows})=>{
+         ...data.groups.map(({label,rows,possible})=>{
            const options=rows.map(row=>({value:String(row),label:'Baris '+row}));
            const keep=select('keep',options,String(rows[0]));
            const merge=select('merge',options,String(rows[1]));
@@ -814,7 +819,8 @@ function sheetDuplicateNotice(target,columns,count,refresh){
                previewButton.disabled=keep.disabled=merge.disabled=false;
              }
            },'small');
-           return panel(label,number(rows.length)+' baris cocok',
+           return panel(label,number(rows.length)+(possible?' baris · Kandidat duplikat':' baris cocok'),
+             possible?p('Cocokkan identitas serta periksa perbedaan alamat dan nomor telepon sebelum menggabungkan.','muted'):null,
              div('form-grid',field('Pertahankan',keep),field('Gabungkan dari',merge)),previewButton,feedback);
          }),
          data.total>data.size?div('row',
@@ -822,8 +828,11 @@ function sheetDuplicateNotice(target,columns,count,refresh){
            btn('Berikutnya',()=>list(data.page+1),'small',{disabled:data.page*data.size>=data.total})):document.createDocumentFragment());
      }catch(error){if(revision===request)results.replaceChildren(p(error.message,'muted'));}
    };
+   searchForm.addEventListener('submit',event=>{event.preventDefault();query=search.value.trim();void list();});
+   search.addEventListener('search',()=>{if(!search.value&&query){query='';void list();}});
    choices.addEventListener('change',()=>list());
-   showModal('Periksa duplikat','Pemeriksaan mencakup semua baris pada tab ini.',div('',field('Bandingkan berdasarkan',choices),results));
+   showModal('Periksa duplikat','Pemeriksaan mencakup semua baris pada tab ini.',
+     div('',field('Bandingkan berdasarkan',choices),searchForm,results));
    void list();
  };
  notice.append(btn(count?'Tinjau duplikat':'Periksa duplikat',open,'small'));
@@ -1427,7 +1436,7 @@ function renderSource(data,{search:activeSearch,review:activeReview}={}){
    menuPresentation&&!data.participation?linkedPresentationChart(data,key,reload):null,
    data.participation?onePPChart(data.participation,participation,next=>showSource(item,1,gid,search.value.trim(),next)):null,
    panel('Data spreadsheet','Nilai terbaru dari tab sumber',
-     review,searchForm,sheetDuplicateNotice({source:item.id,gid:String(data.gid)},data.columns,data.duplicateCount,()=>reload()),
+     review,searchForm,sheetDuplicateNotice({source:item.id,gid:String(data.gid)},data.columns,data.duplicateCount,()=>reload(),q),
      div('toolbar sheet-tab-toolbar',tabPicker,btn('Muat ulang',()=>reload(),'small'),resetFilters(key,refilter)),
      data.columns.length?dateControls(getDates(key),range=>{viewDates.set(key,range);refilter();},
        data.columns.map((label,i)=>({value:String(i),label}))):null,
@@ -1984,7 +1993,7 @@ function renderClinics(d){
    missingNotice,
    panel('Database klinik',number(d.total)+' hasil · Geser tabel untuk melihat semua '+d.columns.length+' kolom',
      div('toolbar',div('search',search),stat,btn('Cari',filter,'primary'),resetFilters('clinics',refilter)),
-     sheetDuplicateNotice({source:'clinics',gid:String(d.gid)},d.columns,d.duplicateCount,()=>navigate('clinics')),
+     sheetDuplicateNotice({source:'clinics',gid:String(d.gid)},d.columns,d.duplicateCount,()=>navigate('clinics'),clinicState.q),
      d.metricDetail?null:dateControls({...clinicState,dateColumn:clinicState.weekly?String(d.missingPksDate?.column??''):clinicState.dateColumn},range=>{
        const {from,to,dateColumn}=range;
        clinicState={...clinicState,from,to,dateColumn,weekly:'',metric:'',page:1};
