@@ -6,8 +6,8 @@ import {ADMIN_EMAIL} from '../lib/config.js';
 test('One PP review only appends a validated checked clinic and prevents repeat saves',async t=>{
   Object.assign(process.env,{GOOGLE_CLIENT_ID:'client',GOOGLE_CLIENT_SECRET:'secret',GOOGLE_REFRESH_TOKEN:'refresh',TEAM_SHEET_ID:'team'});
   const metadata=[];
-  const target=[[],[],['No','ClinicCode','StoreName','Giveaway','Join One Price','AE','No HP','Catatan'],
-    [1,'CLIN-1','Klinik Lama','No','Yes','','0811','Catatan awal']];
+  const target=[[],[],['No','ClinicCode','StoreName','Giveaway','Join One Price','AE','No HP','Catatan','Sudah di inject?'],
+    [1,'CLIN-1','Klinik Lama','No','Yes','','0811','Catatan awal','Sudah']];
   const source=[['Nama Faskes','Alamat','Domisili','No Telpon','AE','1PP'],
     ['KLINIK LAMA','Alamat 1','Bandung','0811','AE 1','TRUE'],
     ['Klinik Baru','Alamat 2','Bogor','0812','AE 2','TRUE'],
@@ -32,7 +32,8 @@ test('One PP review only appends a validated checked clinic and prevents repeat 
       assert.match(path,/'Konfirmasi List One Price'!A3:H:append$/);
       assert.equal(new URL(url).searchParams.get('valueInputOption'),'RAW');
       const [row]=JSON.parse(options.body).values;
-      assert.deepEqual(row,[2,'CLIN-2','Klinik Baru','No','Yes','AE Baru','0812','Sudah dicek']);
+      if(row[2]==='Klinik Baru')assert.deepEqual(row,[2,'CLIN-2','Klinik Baru','No','Yes','AE Baru','0812','Sudah dicek']);
+      else assert.deepEqual(row,[3,'','Klinik Menunggu Akun','No','Yes','','0814','']);
       target.push(row);
       return Response.json({updates:{updatedRange:'Konfirmasi List One Price!A5:H5'}});
     }
@@ -56,7 +57,20 @@ test('One PP review only appends a validated checked clinic and prevents repeat 
   assert.deepEqual(review.fields.filter(field=>field.fill).map(field=>field.label),['AE']);
   await assert.rejects(saveOnePPClinic({...merge,mode:'merge',snapshot:'stale'}),/Data berubah/);
   assert.equal((await saveOnePPClinic({...merge,mode:'merge',snapshot:review.snapshot})).merged,true);
-  assert.deepEqual(target[3],[1,'CLIN-1','Klinik Lama','No','Yes','Silvi','0811','Catatan awal']);
+  assert.deepEqual(target[3],[1,'CLIN-1','Klinik Lama','No','Yes','Silvi','0811','Catatan awal','Sudah']);
   assert.equal(target.length,5);
   assert.deepEqual((await onePPReview()).candidates,[]);
+
+  source.push(['Klinik Menunggu Akun','Alamat 4','Depok','0814','','TRUE']);
+  const [pending]=(await onePPReview()).candidates;
+  const pendingEntry={row:pending.row,key:pending.key,code:'-',ae:'',phone:'0814',giveaway:'No'};
+  assert.deepEqual(await saveOnePPClinic({...pendingEntry,mode:'preview'}),{duplicate:false});
+  await saveOnePPClinic(pendingEntry);
+  const reviewStatus=await onePPReview();
+  assert.deepEqual(reviewStatus.candidates,[]);
+  assert.equal(reviewStatus.injectionAvailable,true);
+  assert.deepEqual(reviewStatus.followUp.missingCode.map(item=>item.name),['Klinik Menunggu Akun']);
+  assert.deepEqual(reviewStatus.followUp.missingAe.map(item=>item.name),['Klinik Menunggu Akun']);
+  assert.deepEqual(reviewStatus.followUp.pendingInjection.map(item=>item.name),['Klinik Baru']);
+  assert.deepEqual(reviewStatus.followUp.injected.map(item=>item.name),['Klinik Lama']);
 });

@@ -932,13 +932,13 @@ function sheetRowActions(target,row,cells,columns,refresh){
  },'small');
 }
 function reviewOnePPClinic(clinic,refresh){
- const code=input('code','Isi ClinicCode dari data klinik');
- code.required=true;
+ const code=input('code','Isi jika akun klinik sudah dibuat');
  code.maxLength=80;
  const form=h('form',{},
    p(clinic.address||'Alamat belum tercatat di Data Klinik.','muted'),
-   field('ClinicCode',code),
-   field('AE',input('ae','',clinic.ae)),
+   field('ClinicCode (opsional)',code),
+   field('AE (opsional)',input('ae','',clinic.ae)),
+   p('Konfirmasi boleh dicatat sebelum akun dibuat. Inject dilakukan setelah akun aktif dan ClinicCode tersedia.','muted'),
    field('No HP',input('phone','',clinic.phone,'tel')),
    field('Giveaway',select('giveaway',[{value:'',label:'Belum ditentukan'},'Yes','No'])),
    field('Join One Price',h('input',{class:'input',value:'Yes',readonly:''})),
@@ -997,7 +997,7 @@ function onePPReviewNotice(refreshTable){
  content.append(search,list);
  const refresh=async()=>{
    try{
-     const {candidates}=await api('one-pp-review');
+     const {candidates,followUp,injectionAvailable,source}=await api('one-pp-review');
      const paint=()=>{
        const query=search.value.trim().toLowerCase();
        const matches=candidates.filter(clinic=>(clinic.name+' '+clinic.address).toLowerCase().includes(query));
@@ -1014,8 +1014,18 @@ function onePPReviewNotice(refreshTable){
      details.className='notice'+(candidates.length?' warn':'');
      details.replaceChildren(h('summary',{},number(candidates.length)+' klinik perlu validasi One PP'),content);
      paint();
-     holder.replaceChildren(candidates.length?details:div('notice success',
-       '✓ Berhasil! Seluruh klinik yang tercentang 1PP sudah divalidasi dan tercatat di daftar One PP.'));
+     const statusPanel=followUp?panel('Tindak lanjut One PP','Status klinik yang sudah konfirmasi ikut.',
+       !injectionAvailable?p('Kolom status inject tidak ditemukan di tab One PP.','muted'):null,
+       Object.entries({
+         missingCode:'Belum punya ClinicCode',missingAe:'Belum punya AE',
+         ...(injectionAvailable?{pendingInjection:'Punya ClinicCode · Belum di-inject',injected:'Sudah di-inject'}:{})
+       }).map(([key,label])=>h('details',{class:'notice'},
+         h('summary',{},number(followUp[key].length)+' · '+label),
+         followUp[key].length?h('ul',{},followUp[key].map(clinic=>h('li',{},
+           link(clinic.name,source+'&range=A'+clinic.row),clinic.code?' · '+clinic.code:''))):
+           p('Tidak ada klinik dengan status ini.','muted')))):null;
+     holder.replaceChildren(...[candidates.length?details:div('notice success',
+       '✓ Seluruh klinik yang tercentang 1PP sudah tercatat di daftar One PP.'),statusPanel].filter(Boolean));
    }catch(e){holder.replaceChildren(errorBox(e,refresh));}
  };
  if(!demo)void refresh();

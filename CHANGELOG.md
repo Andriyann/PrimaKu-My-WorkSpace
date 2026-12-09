@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 09:56 WIB — Mengizinkan konfirmasi One PP tanpa ClinicCode atau AE dan menampilkan daftar tindak lanjut inject.
 - 2026-12-09 09:49 WIB — Menguji pratinjau duplikat pada tab spreadsheet baru dan menampilkan kendala langsung pada pasangan baris.
 - 2026-12-09 09:35 WIB — Memperbaiki permintaan Google Sheets yang memicu error 400 saat membuka pratinjau penggabungan duplikat.
 - 2026-12-09 09:29 WIB — Menambahkan pratinjau dan penggabungan validasi klinik ke baris One PP yang sudah ada berdasarkan ClinicCode.
