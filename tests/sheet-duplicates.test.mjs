@@ -32,6 +32,10 @@ test('clinic merge checks a fresh preview and saves typed values and clears the 
     }
     if(address.pathname.includes('/values/'))return Response.json({values:[header]});
     if(address.searchParams.has('ranges')){
+      assert.deepEqual(address.searchParams.getAll('ranges'),[
+        "'Data Akuisisi Klinik'!A2:D2","'Data Akuisisi Klinik'!A3:D3"
+      ]);
+      assert.match(address.searchParams.get('fields'),/^sheets\(merges,data\(startRow,rowData\(values\([a-zA-Z,]+\)\)\)\)$/);
       return Response.json({sheets:[{data:pair.map((values,i)=>({startRow:i+1,rowData:[{values}]}))}]});
     }
     return Response.json({sheets:[{properties:{sheetId:9,title:'Data Akuisisi Klinik',gridProperties:{rowCount:20,columnCount:4}}}]});
