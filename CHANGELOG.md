@@ -2,6 +2,7 @@
 
 ## Pembaruan
 
+- 2026-12-09 13:43 WIB — Membuka pratinjau duplikat untuk baris bersel khusus dan mengizinkan salin nilai yang aman sambil menjaga baris sumber.
 - 2026-12-09 13:41 WIB — Menambahkan pencarian duplikat dan mengenali variasi awalan nama bidan serta domisili.
 - 2026-12-09 11:41 WIB — Mengurangi permintaan Sheets yang bertumpuk dan menambahkan percobaan ulang otomatis saat pembacaan terkena batas kuota.
 - 2026-12-09 09:58 WIB — Memberi judul dan panel tersendiri pada daftar klinik yang perlu validasi One PP.

@@ -798,7 +798,10 @@ function sheetDuplicateNotice(target,columns,count,refresh,initialQuery=''){
              try{
                const preview=await api('sheet-merge-preview',pair,true);
                if(!modal.open||!results.isConnected||revision!==request)return;
-               const form=h('form',{},...preview.changes.map(change=>change.conflict?
+               const partial=Boolean(preview.skipped?.length);
+               const form=h('form',{},partial?div('notice',
+                 p('Kolom dilewati karena berisi formula, tautan, catatan, sel gabungan, hasil otomatis, atau aturan validasi berbeda.'),
+                 p(preview.skipped.join(', '))):null,...preview.changes.map(change=>change.conflict?
                  field(change.label,select(String(change.column),[
                    {value:'',label:'Pilih nilai'},
                    {value:'keep',label:'Baris '+preview.keep+' · '+change.keep},
@@ -807,12 +810,14 @@ function sheetDuplicateNotice(target,columns,count,refresh,initialQuery=''){
                  preview.changes.length?null:p('Baris yang dipertahankan sudah memuat semua nilai yang dipilih.'),
                  btn('Kembali ke daftar',open,'small'));
                showModal('Gabungkan baris '+preview.keep+' dan '+preview.merge,
-                 'Nilai disimpan di baris '+preview.keep+'. Isi baris '+preview.merge+' akan dikosongkan di Google Sheets.',
-                 submitForm(form,async values=>{
-                   await api('sheet-merge',{...pair,stamp:preview.stamp,choices:values},true);
-                   notify('Baris duplikat berhasil digabungkan.');
+                 partial?'Salin nilai yang dipilih ke baris '+preview.keep+'. Baris sumber '+preview.merge+' tetap utuh.':
+                   'Nilai disimpan di baris '+preview.keep+'. Isi baris '+preview.merge+' akan dikosongkan di Google Sheets.',
+                 partial&&!preview.changes.length?form:submitForm(form,async values=>{
+                   const result=await api('sheet-merge',{...pair,stamp:preview.stamp,choices:values},true);
+                   notify(result.sourcePreserved?(result.updated?'Nilai disalin. Baris sumber tetap utuh.':'Tidak ada nilai yang disalin.'):
+                     'Baris duplikat berhasil digabungkan.');
                    await refresh();
-                 },'Gabungkan dan kosongkan baris sumber'));
+                 },partial?'Salin nilai yang dipilih':'Gabungkan dan kosongkan baris sumber'));
              }catch(error){
                feedback.replaceChildren(div('notice error',error.message));
              }finally{

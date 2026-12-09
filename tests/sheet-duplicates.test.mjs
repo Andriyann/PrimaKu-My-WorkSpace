@@ -55,7 +55,11 @@ test('clinic merge checks a fresh preview and saves typed values and clears the 
     [{userEnteredValue:{stringValue:'Klinik Terbaru'}}],[{userEnteredValue:{numberValue:7}}],[{},{},{},{}]
   ]);
   pair[1][2]={userEnteredValue:{formulaValue:'=1'}};
-  await assert.rejects(sheetDuplicates(entry,'preview'),/mengandung formula/);
+  const protectedPreview=await sheetDuplicates(entry,'preview');
+  assert.deepEqual(protectedPreview.skipped,['PROGRESS AKUISISI BV']);
+  const partial=await sheetDuplicates({...entry,stamp:protectedPreview.stamp,choices:{1:'merge'}},'merge');
+  assert.equal(partial.sourcePreserved,true);
+  assert.deepEqual(writes[1].requests.map(request=>request.updateCells.start.rowIndex),[1,1]);
 });
 
 test('new linked tabs use the selected tab, frozen headers and escaped row ranges for preview',async t=>{
